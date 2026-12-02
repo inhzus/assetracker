@@ -1,8 +1,8 @@
 import SwiftUI
 import AsseCore
 
-// Note: SwiftUI's `@State` is a macro whose plugin ships only with Xcode. This project builds
-// with Command Line Tools, so view-local state uses `@StateObject` + `ObservableObject` instead.
+// Note: SwiftUI's `@State` is a macro whose plugin ships only with Xcode (not Command Line Tools),
+// so view-local state uses `@StateObject` + `ObservableObject` instead.
 
 @main
 struct AsseTrackerApp: App {
@@ -16,12 +16,13 @@ struct AsseTrackerApp: App {
     private let quotes = QuoteBook()
 
     var body: some Scene {
-        WindowGroup("AsseTracker") {
+        Window("AsseTracker", id: "main") {
             ContentView()
                 .environment(store)
                 .environment(quotes)
-                .frame(minWidth: 1100, minHeight: 520)
+                .frame(minWidth: 720, minHeight: 440)
         }
+        .defaultSize(width: 1040, height: 660)
         .commands {
             CommandGroup(after: .toolbar) {
                 Button("Refresh Prices") { Task { await quotes.refresh(store) } }

@@ -11,12 +11,23 @@ final class LotForm: ObservableObject {
     @Published var cost = ""
     @Published var amount = ""
     @Published var date = Date.now
+    /// Preserved when editing so the stored lot is replaced, not duplicated.
+    let id: UUID
+
+    init(lot: Lot? = nil) {
+        id = lot?.id ?? UUID()
+        if let lot {
+            cost = Fmt.plain(lot.costPerUnit)
+            amount = Fmt.plain(lot.amount)
+            date = lot.date
+        }
+    }
 
     var costValue: Double? { Fmt.parse(cost).flatMap { $0 > 0 ? $0 : nil } }
     var amountValue: Double? { Fmt.parse(amount).flatMap { $0 > 0 ? $0 : nil } }
     var lot: Lot? {
         guard let c = costValue, let a = amountValue else { return nil }
-        return Lot(date: date, costPerUnit: c, amount: a)
+        return Lot(id: id, date: date, costPerUnit: c, amount: a)
     }
 }
 
@@ -27,10 +38,42 @@ struct LotFields: View {
             .accessibilityIdentifier("costField")
         TextField("Total amount (¥)", text: $form.amount, prompt: Text("e.g. 10000"))
             .accessibilityIdentifier("amountField")
-        if let c = form.costValue, let a = form.amountValue {
-            LabeledContent("Units", value: Fmt.num(a / c))
+        LabeledContent("Units") {
+            Text(form.costValue.flatMap { c in form.amountValue.map { Fmt.num($0 / c) } } ?? "—")
+                .monospacedDigit()
         }
         DatePicker("Buy date", selection: $form.date, displayedComponents: .date)
+    }
+}
+
+/// Shared sheet chrome: title, grouped form, Cancel / confirm buttons.
+private struct SheetScaffold<Fields: View>: View {
+    let title: String
+    let confirm: String
+    let canSave: Bool
+    let saveID: String
+    let onSave: () -> Void
+    @ViewBuilder let fields: Fields
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.title2.bold()).padding([.horizontal, .top], 20)
+            Form { fields }
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(confirm) { onSave(); dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSave)
+                    .accessibilityIdentifier(saveID)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 440)
     }
 }
 
@@ -53,75 +96,57 @@ final class AddHoldingForm: ObservableObject {
 
 struct AddHoldingSheet: View {
     let onSave: (String, Market, Lot) -> Void
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var form = AddHoldingForm()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Add Holding").font(.title2.bold())
-            Form {
+        SheetScaffold(title: "Add Holding", confirm: "Add",
+                      canSave: form.codeValid && form.lot.lot != nil, saveID: "saveHolding") {
+            if let lot = form.lot.lot { onSave(form.trimmedCode, form.market, lot) }
+        } fields: {
+            Section {
                 Picker("Type", selection: $form.kind) {
                     ForEach(ProductKind.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 TextField("Code", text: $form.code, prompt: Text("6 digits, e.g. 600519"))
                     .accessibilityIdentifier("codeField")
+                if !form.trimmedCode.isEmpty && !form.codeValid {
+                    Text("Code must be 6 digits").font(.caption).foregroundStyle(.red)
+                }
                 if form.kind == .stock {
                     Picker("Exchange", selection: $form.exchange) {
                         Text("Auto (\(Market.inferExchange(for: form.trimmedCode).displayName))").tag(Market?.none)
                         ForEach([Market.sh, .sz, .bj]) { Text($0.displayName).tag(Market?.some($0)) }
                     }
                 }
-                LotFields(form: form.lot)
             }
-            .formStyle(.grouped)
-            HStack {
-                if !form.trimmedCode.isEmpty && !form.codeValid {
-                    Text("Code must be 6 digits").foregroundStyle(.red).font(.caption)
-                }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    guard let lot = form.lot.lot else { return }
-                    onSave(form.trimmedCode, form.market, lot)
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!form.codeValid || form.lot.lot == nil)
-                .accessibilityIdentifier("saveHolding")
-            }
+            Section("First buy") { LotFields(form: form.lot) }
         }
-        .padding(20)
-        .frame(width: 440, height: 520)
         // LotForm is nested; forward its changes so validation re-evaluates.
         .onReceive(form.lot.objectWillChange) { form.objectWillChange.send() }
     }
 }
 
-struct AddLotSheet: View {
+/// Adds a new buy (`initial == nil`) or edits an existing one.
+struct LotSheet: View {
     let title: String
+    let isEditing: Bool
     let onSave: (Lot) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var form = LotForm()
+    @StateObject private var form: LotForm
+
+    init(title: String, initial: Lot? = nil, onSave: @escaping (Lot) -> Void) {
+        self.title = title
+        self.isEditing = initial != nil
+        self.onSave = onSave
+        _form = StateObject(wrappedValue: LotForm(lot: initial))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.title2.bold())
-            Form { LotFields(form: form) }.formStyle(.grouped)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    guard let lot = form.lot else { return }
-                    onSave(lot)
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(form.lot == nil)
-                .accessibilityIdentifier("saveLot")
-            }
+        SheetScaffold(title: title, confirm: isEditing ? "Save" : "Add",
+                      canSave: form.lot != nil, saveID: "saveLot") {
+            if let lot = form.lot { onSave(lot) }
+        } fields: {
+            LotFields(form: form)
         }
-        .padding(20)
-        .frame(width: 420, height: 380)
     }
 }

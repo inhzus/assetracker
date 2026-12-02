@@ -36,6 +36,20 @@ import Foundation
         #expect(t.pnl == 100)
     }
 
+    @Test func dayChange() {
+        // 100 units now at 11 after +10% today: yesterday 1000, today 1100.
+        let p = PnL(lots: [Lot(costPerUnit: 10, amount: 1000)], price: 11, changePercent: 0.1)
+        #expect(abs(p.dayChange! - 100) < 1e-9)
+        #expect(PnL(lots: [Lot(costPerUnit: 10, amount: 1000)], price: 11).dayChange == nil)
+
+        // -10%: 50 units at 9, yesterday 500.
+        let q = PnL(lots: [Lot(costPerUnit: 10, amount: 500)], price: 9, changePercent: -0.1)
+        #expect(abs(q.dayChange! - (-50)) < 1e-9)
+        let t = PnL.total([p, q, PnL(lots: [Lot(costPerUnit: 1, amount: 1)], price: 1)])
+        #expect(abs(t.dayChange - 50) < 1e-9)
+        #expect(abs(t.dayChangePercent! - 50.0 / 1500) < 1e-12)
+    }
+
     @Test func inferExchange() {
         #expect(Market.inferExchange(for: "600519") == .sh)
         #expect(Market.inferExchange(for: "510300") == .sh)
@@ -58,5 +72,20 @@ import Foundation
 
         let reloaded = PortfolioStore(fileURL: url)
         #expect(reloaded.holdings == s.holdings)
+    }
+
+    @MainActor @Test func updateLotKeepsIdAndPersists() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "asse-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let s = PortfolioStore(fileURL: url)
+        let lot = Lot(costPerUnit: 10, amount: 1000)
+        let id = s.addHolding(code: "600519", market: .sh, lot: lot)
+        var edited = lot
+        edited.costPerUnit = 20
+        edited.amount = 3000
+        s.updateLot(edited, in: id)
+        #expect(s.holdings[0].lots == [edited])
+        #expect(s.holdings[0].lots[0].id == lot.id)
+        #expect(PortfolioStore(fileURL: url).holdings[0].lots == [edited])
     }
 }

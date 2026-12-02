@@ -56,6 +56,14 @@ public final class PortfolioStore {
         save()
     }
 
+    /// Replaces the lot with the same id.
+    public func updateLot(_ lot: Lot, in id: Holding.ID) {
+        guard let i = holdings.firstIndex(where: { $0.id == id }),
+              let j = holdings[i].lots.firstIndex(where: { $0.id == lot.id }) else { return }
+        holdings[i].lots[j] = lot
+        save()
+    }
+
     public func removeLot(_ lotID: Lot.ID, from id: Holding.ID) {
         guard let i = holdings.firstIndex(where: { $0.id == id }) else { return }
         holdings[i].lots.removeAll { $0.id == lotID }

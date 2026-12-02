@@ -6,94 +6,101 @@ struct HoldingRow: Identifiable {
     let quote: Quote?
     let pnl: PnL
     var id: Holding.ID { holding.id }
-    var name: String { holding.name.isEmpty ? (quote?.name ?? "—") : holding.name }
-}
+    var name: String { holding.name.isEmpty ? (quote?.name ?? holding.code) : holding.name }
+    var priceDigits: Int { holding.market == .fund ? 4 : 2 }
 
-private struct Num: View {
-    let text: String
-    var color: Color = .primary
-    var body: some View {
-        Text(text).monospacedDigit().foregroundStyle(color)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+    // Non-optional sort keys: rows without a quote sort below everything else.
+    var priceKey: Double { pnl.price ?? -.infinity }
+    var valueKey: Double { pnl.marketValue ?? -.infinity }
+    var pnlKey: Double { pnl.pnl ?? -.infinity }
+    var investedKey: Double { pnl.invested }
+    var unitsKey: Double { pnl.shares }
+    var avgCostKey: Double { pnl.avgCost }
+
+    @MainActor static func all(_ store: PortfolioStore, _ quotes: QuoteBook) -> [HoldingRow] {
+        store.holdings.map { h in
+            let q = quotes.quotes[h.symbol]
+            return HoldingRow(holding: h, quote: q, pnl: PnL(lots: h.lots, price: q?.price, changePercent: q?.changePercent))
+        }
     }
 }
 
 struct HoldingListView: View {
-    @Environment(PortfolioStore.self) private var store
-    @Environment(QuoteBook.self) private var quotes
-    @Binding var selection: Holding.ID?
-
-    private var rows: [HoldingRow] {
-        store.holdings.map { h in
-            let q = quotes.quotes[h.symbol]
-            return HoldingRow(holding: h, quote: q, pnl: PnL(lots: h.lots, price: q?.price))
-        }
-    }
+    @EnvironmentObject private var ui: UIState
+    let rows: [HoldingRow]
+    let onAddLot: (Holding.ID) -> Void
+    let onCopyCode: (Holding.ID) -> Void
+    let onDelete: (Holding.ID) -> Void
 
     var body: some View {
-        if store.holdings.isEmpty {
-            ContentUnavailableView("No holdings yet", systemImage: "chart.line.uptrend.xyaxis",
-                                   description: Text("Click + to add a stock or fund."))
-        } else {
-            let rows = rows
-            VStack(spacing: 0) {
-                Table(rows, selection: $selection) {
-                    TableColumn("Name") { r in Text(r.name).lineLimit(1).help(r.name) }
-                        .width(min: 90, ideal: 130)
-                    TableColumn("Code") { r in Text(r.holding.symbol.uppercased()).monospaced() }
-                        .width(80)
-                    TableColumn("Price") { r in
-                        Num(text: Fmt.num(r.pnl.price, digits: r.holding.market == .fund ? 4 : 2),
-                            color: Fmt.color(r.quote?.changePercent))
-                    }.width(min: 60, ideal: 75)
-                    TableColumn("P&L ¥") { r in Num(text: Fmt.signed(r.pnl.pnl), color: Fmt.color(r.pnl.pnl)) }
-                        .width(min: 70, ideal: 90)
-                    TableColumn("P&L %") { r in Num(text: Fmt.percent(r.pnl.pnlPercent), color: Fmt.color(r.pnl.pnl)) }
-                        .width(min: 60, ideal: 70)
-                    TableColumn("Value") { r in Num(text: Fmt.num(r.pnl.marketValue)) }
-                        .width(min: 70, ideal: 90)
-                    TableColumn("Invested") { r in Num(text: Fmt.num(r.pnl.invested)) }
-                        .width(min: 70, ideal: 90)
-                    TableColumn("Units") { r in Num(text: Fmt.num(r.pnl.shares)) }
-                        .width(min: 60, ideal: 80)
-                    TableColumn("Avg Cost") { r in Num(text: Fmt.num(r.pnl.avgCost, digits: 4)) }
-                        .width(min: 70, ideal: 85)
+        Table(rows, selection: $ui.selection, sortOrder: $ui.sortOrder, columnCustomization: $ui.columns) {
+            TableColumn("Holding", value: \.name) { r in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(r.name).fontWeight(.medium).lineLimit(1).help(r.name)
+                    Text("\(r.holding.code) · \(r.holding.market.displayName)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .accessibilityIdentifier("holdingsTable")
+            }
+            .width(min: 100, ideal: 180)
+            .customizationID("holding")
+            .disabledCustomizationBehavior(.visibility)
+
+            TableColumn("Price", value: \.priceKey) { r in
+                StackedNum(top: Fmt.num(r.pnl.price, digits: r.priceDigits),
+                           bottom: Fmt.percent(r.quote?.changePercent),
+                           bottomColor: Fmt.tint(r.quote?.changePercent) ?? .secondary)
+            }
+            .width(min: 64, ideal: 90)
+            .customizationID("price")
+            .alignment(.numeric)
+
+            TableColumn("Value", value: \.valueKey) { r in
+                StackedNum(top: Fmt.num(r.pnl.marketValue), bottom: Fmt.num(r.pnl.invested))
+                    .help("Market value / invested")
+            }
+            .width(min: 80, ideal: 110)
+            .customizationID("value")
+            .alignment(.numeric)
+
+            TableColumn("P&L", value: \.pnlKey) { r in
+                StackedNum(top: Fmt.signed(r.pnl.pnl), topColor: Fmt.color(r.pnl.pnl), bold: true,
+                           bottom: Fmt.percent(r.pnl.pnlPercent),
+                           bottomColor: Fmt.tint(r.pnl.pnl) ?? .secondary)
+            }
+            .width(min: 80, ideal: 110)
+            .customizationID("pnl")
+            .alignment(.numeric)
+
+            TableColumn("Invested", value: \.investedKey) { r in StackedNum(top: Fmt.num(r.pnl.invested)) }
+                .width(min: 80, ideal: 100)
+                .customizationID("invested")
+            .alignment(.numeric)
+                .defaultVisibility(.hidden)
+
+            TableColumn("Units", value: \.unitsKey) { r in StackedNum(top: Fmt.num(r.pnl.shares)) }
+                .width(min: 64, ideal: 90)
+                .customizationID("units")
+            .alignment(.numeric)
+                .defaultVisibility(.hidden)
+
+            TableColumn("Avg Cost", value: \.avgCostKey) { r in StackedNum(top: Fmt.num(r.pnl.avgCost, digits: 4)) }
+                .width(min: 64, ideal: 90)
+                .customizationID("avgCost")
+            .alignment(.numeric)
+                .defaultVisibility(.hidden)
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: true))
+        .contextMenu(forSelectionType: Holding.ID.self) { ids in
+            if let id = ids.first, ids.count == 1 {
+                Button("Add Buy…", systemImage: "plus") { onAddLot(id) }
+                Button("Copy Code", systemImage: "doc.on.doc") { onCopyCode(id) }
                 Divider()
-                TotalBar(items: rows.map(\.pnl))
+                Button("Delete Holding…", systemImage: "trash", role: .destructive) { onDelete(id) }
             }
+        } primaryAction: { ids in
+            if ids.count == 1 { ui.showInspector = true }
         }
-    }
-}
-
-struct TotalBar: View {
-    @Environment(QuoteBook.self) private var quotes
-    let items: [PnL]
-
-    var body: some View {
-        let t = PnL.total(items)
-        HStack(spacing: 24) {
-            Group {
-                if quotes.isLoading {
-                    ProgressView().controlSize(.small)
-                } else if let err = quotes.lastError {
-                    Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                } else if let d = quotes.lastUpdated {
-                    Text("Updated \(d.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary)
-                }
-            }
-            .font(.caption).lineLimit(1)
-            Spacer()
-            LabeledContent("Invested", value: Fmt.num(t.invested))
-            LabeledContent("Value", value: Fmt.num(t.marketValue))
-            LabeledContent("P&L") {
-                Text("\(Fmt.signed(t.pnl)) (\(Fmt.percent(t.pnlPercent)))")
-                    .foregroundStyle(Fmt.color(t.pnl)).bold()
-            }
-            .accessibilityIdentifier("totalPnL")
-        }
-        .monospacedDigit()
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .onDeleteCommand { if let id = ui.selection { onDelete(id) } }
+        .accessibilityIdentifier("holdingsTable")
     }
 }

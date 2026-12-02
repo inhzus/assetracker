@@ -2,6 +2,8 @@
 
 A macOS app for tracking Chinese stocks / ETFs / off-exchange funds: record buys (cost per unit + total amount) and see per-holding and total P&L, priced live from Tencent's `qt.gtimg.cn` quote API.
 
+Requires **macOS 27** or later.
+
 ## Build & run (Command Line Tools only, no Xcode needed)
 
 ```sh
@@ -16,4 +18,6 @@ Data lives in `~/Library/Application Support/AsseTracker/portfolio.json`
 - **Amount** is the money you spent (CNY); units = amount / cost per unit.
 - Pick **Stock / ETF** or **Fund (场外)** when adding: 6-digit codes overlap (e.g. `000001`). Stock exchange is inferred from the code (6/5/9 → SH, 0/1/2/3 → SZ, 4/8 → BJ) and can be overridden.
 - Prices refresh on launch, when holdings change, and with ⌘R. Funds use the latest published unit NAV.
-- SwiftUI's `@State` macro isn't available without Xcode, so views use `@StateObject`.
+- Select a holding to open the inspector (⌥⌘I toggles it). Double-click a buy (or right-click → Edit…) to edit it.
+- Click column headers to sort; right-click the header to show Invested / Units / Avg Cost columns.
+- SwiftUI's `@State` macro plugin isn't shipped with Command Line Tools, so views use `@StateObject`.

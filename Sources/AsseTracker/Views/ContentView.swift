@@ -1,10 +1,37 @@
 import SwiftUI
+import AppKit
 import AsseCore
 
+struct HoldingRef: Identifiable { let id: Holding.ID }
+
+struct LotEdit: Identifiable {
+    let holdingID: Holding.ID
+    let lot: Lot
+    var id: Lot.ID { lot.id }
+}
+
 final class UIState: ObservableObject {
-    @Published var selection: Holding.ID?
+    @Published var selection: Holding.ID? {
+        didSet { if selection != nil, selection != oldValue { showInspector = true } }
+    }
+    @Published var showInspector = false
     @Published var showAddHolding = false
-    @Published var showAddLot = false
+    @Published var addLotFor: HoldingRef?
+    @Published var editingLot: LotEdit?
+    @Published var pendingDelete: Holding.ID?
+    @Published var search = ""
+    @Published var dismissedError: String?
+    @Published var sortOrder = [KeyPathComparator(\HoldingRow.valueKey, order: .reverse)]
+    @Published var columns: TableColumnCustomization<HoldingRow> {
+        didSet { try? UserDefaults.standard.set(JSONEncoder().encode(columns), forKey: Self.columnsKey) }
+    }
+
+    private static let columnsKey = "holdingsTableColumns"
+
+    init() {
+        columns = UserDefaults.standard.data(forKey: Self.columnsKey)
+            .flatMap { try? JSONDecoder().decode(TableColumnCustomization<HoldingRow>.self, from: $0) } ?? .init()
+    }
 }
 
 struct ContentView: View {
@@ -12,58 +39,161 @@ struct ContentView: View {
     @Environment(QuoteBook.self) private var quotes
     @StateObject private var ui = UIState()
 
+    private func holding(_ id: Holding.ID?) -> Holding? {
+        id.flatMap { id in store.holdings.first { $0.id == id } }
+    }
+
+    private func displayName(_ h: Holding) -> String { h.name.isEmpty ? h.code : h.name }
+
+    private func copyCode(_ id: Holding.ID) {
+        guard let h = holding(id) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(h.code, forType: .string)
+    }
+
     var body: some View {
-        HSplitView {
-            HoldingListView(selection: $ui.selection)
-                .frame(minWidth: 760)
-            Group {
-                if let id = ui.selection, let holding = store.holdings.first(where: { $0.id == id }) {
-                    HoldingDetailView(holding: holding, onAddLot: { ui.showAddLot = true }) {
-                        store.removeHolding(id)
-                        ui.selection = nil
+        let all = HoldingRow.all(store, quotes)
+        main(all)
+            .navigationTitle("AsseTracker")
+            .navigationSubtitle(subtitle)
+            .searchable(text: $ui.search, prompt: "Name or code")
+            .inspector(isPresented: $ui.showInspector) {
+                inspector(all)
+                    .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
+            }
+            .toolbar { toolbar }
+            .environmentObject(ui)
+            .sheet(isPresented: $ui.showAddHolding) {
+                AddHoldingSheet { code, market, lot in
+                    ui.selection = store.addHolding(code: code, market: market, lot: lot)
+                }
+            }
+            .sheet(item: $ui.addLotFor) { ref in
+                LotSheet(title: "Add Buy — \(holding(ref.id).map(displayName) ?? "")") { lot in
+                    store.addLot(lot, to: ref.id)
+                }
+            }
+            .sheet(item: $ui.editingLot) { edit in
+                LotSheet(title: "Edit Buy — \(holding(edit.holdingID).map(displayName) ?? "")", initial: edit.lot) { lot in
+                    store.updateLot(lot, in: edit.holdingID)
+                }
+            }
+            .confirmationDialog(
+                "Delete \(holding(ui.pendingDelete).map(displayName) ?? "holding") and all its buys?",
+                isPresented: Binding(get: { ui.pendingDelete != nil }, set: { if !$0 { ui.pendingDelete = nil } }),
+                presenting: ui.pendingDelete
+            ) { id in
+                Button("Delete", role: .destructive) {
+                    store.removeHolding(id)
+                    if ui.selection == id { ui.selection = nil }
+                }
+            } message: { _ in
+                Text("This can't be undone.")
+            }
+            // Refresh on launch and whenever the set of symbols changes (e.g. a holding was added).
+            .task(id: Set(store.holdings.map(\.symbol))) { await quotes.refresh(store) }
+            .alert("Error", isPresented: Binding(get: { store.lastError != nil }, set: { if !$0 { store.lastError = nil } })) {
+                Button("OK") { store.lastError = nil }
+            } message: {
+                Text(store.lastError ?? "")
+            }
+    }
+
+    private var subtitle: String {
+        if quotes.isLoading { return "Refreshing…" }
+        if let d = quotes.lastUpdated { return "Updated \(d.formatted(date: .omitted, time: .shortened))" }
+        return ""
+    }
+
+    @ViewBuilder private func main(_ all: [HoldingRow]) -> some View {
+        if all.isEmpty {
+            ContentUnavailableView {
+                Label("No Holdings Yet", systemImage: "chart.line.uptrend.xyaxis")
+            } description: {
+                Text("Add a stock, ETF, or fund to start tracking P&L.")
+            } actions: {
+                Button("Add Holding…") { ui.showAddHolding = true }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else {
+            let q = ui.search.trimmingCharacters(in: .whitespaces)
+            let rows = all
+                .filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || $0.holding.symbol.localizedCaseInsensitiveContains(q) }
+                .sorted(using: ui.sortOrder)
+            VStack(spacing: 0) {
+                VStack(spacing: 10) {
+                    PortfolioHeader(total: PnL.total(all.map(\.pnl)))
+                    if let err = quotes.lastError, err != ui.dismissedError {
+                        ErrorBanner(message: err) { ui.dismissedError = err }
                     }
-                } else {
-                    Text("Select a holding to see its buys")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .padding([.horizontal, .top], 16)
+                .padding(.bottom, 10)
+                HoldingListView(rows: rows,
+                                onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
+                                onCopyCode: copyCode,
+                                onDelete: { ui.pendingDelete = $0 })
+                    .overlay {
+                        if rows.isEmpty { ContentUnavailableView.search(text: q) }
+                    }
             }
-            .frame(minWidth: 300, idealWidth: 320)
+            .frame(minWidth: 380)
         }
-        .toolbar {
-            ToolbarItem {
-                Button { Task { await quotes.refresh(store) } } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .disabled(quotes.isLoading)
-                .help("Refresh prices (⌘R)")
-                .accessibilityIdentifier("refresh")
+    }
+
+    @ViewBuilder private func inspector(_ all: [HoldingRow]) -> some View {
+        if let id = ui.selection, let row = all.first(where: { $0.id == id }) {
+            HoldingDetailView(row: row,
+                              onAddLot: { ui.addLotFor = HoldingRef(id: id) },
+                              onEditLot: { ui.editingLot = LotEdit(holdingID: id, lot: $0) },
+                              onCopyCode: { copyCode(id) },
+                              onDelete: { ui.pendingDelete = id })
+        } else {
+            ContentUnavailableView("No Selection", systemImage: "sidebar.trailing",
+                                   description: Text("Select a holding to see its position and buys."))
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            Button { Task { await quotes.refresh(store) } } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+                    .symbolEffect(.rotate, isActive: quotes.isLoading)
             }
-            ToolbarItem {
-                Button { ui.showAddHolding = true } label: { Label("Add Holding", systemImage: "plus") }
-                    .keyboardShortcut("n")
-                    .help("Add a stock or fund")
-                    .accessibilityIdentifier("addHolding")
-            }
+            .disabled(quotes.isLoading || store.holdings.isEmpty)
+            .help("Refresh prices (⌘R)")
+            .accessibilityIdentifier("refresh")
         }
-        .sheet(isPresented: $ui.showAddHolding) {
-            AddHoldingSheet { code, market, lot in
-                ui.selection = store.addHolding(code: code, market: market, lot: lot)
-            }
+        ToolbarItem {
+            Button { ui.showAddHolding = true } label: { Label("Add Holding", systemImage: "plus") }
+                .keyboardShortcut("n")
+                .help("Add a stock or fund (⌘N)")
+                .accessibilityIdentifier("addHolding")
         }
-        .sheet(isPresented: $ui.showAddLot) {
-            if let id = ui.selection, let h = store.holdings.first(where: { $0.id == id }) {
-                AddLotSheet(title: "Add Buy — \(h.name.isEmpty ? h.code : h.name)") { lot in
-                    store.addLot(lot, to: id)
-                }
-            }
+        ToolbarSpacer(.fixed)
+        ToolbarItem {
+            Button { ui.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help("Show or hide the inspector (⌥⌘I)")
         }
-        // Refresh on launch and whenever the set of symbols changes (e.g. a holding was added).
-        .task(id: Set(store.holdings.map(\.symbol))) { await quotes.refresh(store) }
-        .alert("Error", isPresented: Binding(get: { store.lastError != nil }, set: { if !$0 { store.lastError = nil } })) {
-            Button("OK") { store.lastError = nil }
-        } message: {
-            Text(store.lastError ?? "")
+    }
+}
+
+private struct ErrorBanner: View {
+    let message: String
+    let onDismiss: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(message).lineLimit(2)
+            Spacer()
+            Button(action: onDismiss) { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .help("Dismiss")
         }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.orange.opacity(0.12), in: .rect(cornerRadius: 8))
     }
 }
