@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 enum Fmt {
     static func num(_ v: Double?, digits: Int = 2) -> String {
@@ -16,5 +16,10 @@ enum Fmt {
     /// Parses user input, tolerating thousands separators and surrounding spaces.
     static func parse(_ s: String) -> Double? {
         Double(s.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces))
+    }
+    /// Chinese market convention: red = up, green = down.
+    static func color(_ v: Double?) -> Color {
+        guard let v, abs(v) > 1e-9 else { return .primary }
+        return v > 0 ? .red : .green
     }
 }

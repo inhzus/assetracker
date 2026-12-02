@@ -9,12 +9,13 @@ final class UIState: ObservableObject {
 
 struct ContentView: View {
     @Environment(PortfolioStore.self) private var store
+    @Environment(QuoteBook.self) private var quotes
     @StateObject private var ui = UIState()
 
     var body: some View {
         HSplitView {
             HoldingListView(selection: $ui.selection)
-                .frame(minWidth: 560)
+                .frame(minWidth: 760)
             Group {
                 if let id = ui.selection, let holding = store.holdings.first(where: { $0.id == id }) {
                     HoldingDetailView(holding: holding, onAddLot: { ui.showAddLot = true }) {
@@ -27,9 +28,17 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(minWidth: 320, idealWidth: 360)
+            .frame(minWidth: 300, idealWidth: 320)
         }
         .toolbar {
+            ToolbarItem {
+                Button { Task { await quotes.refresh(store) } } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .disabled(quotes.isLoading)
+                .help("Refresh prices (⌘R)")
+                .accessibilityIdentifier("refresh")
+            }
             ToolbarItem {
                 Button { ui.showAddHolding = true } label: { Label("Add Holding", systemImage: "plus") }
                     .keyboardShortcut("n")
@@ -49,6 +58,8 @@ struct ContentView: View {
                 }
             }
         }
+        // Refresh on launch and whenever the set of symbols changes (e.g. a holding was added).
+        .task(id: Set(store.holdings.map(\.symbol))) { await quotes.refresh(store) }
         .alert("Error", isPresented: Binding(get: { store.lastError != nil }, set: { if !$0 { store.lastError = nil } })) {
             Button("OK") { store.lastError = nil }
         } message: {

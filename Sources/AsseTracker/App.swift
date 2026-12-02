@@ -13,12 +13,20 @@ struct AsseTrackerApp: App {
         }
         return PortfolioStore()
     }()
+    private let quotes = QuoteBook()
 
     var body: some Scene {
         WindowGroup("AsseTracker") {
             ContentView()
                 .environment(store)
-                .frame(minWidth: 960, minHeight: 520)
+                .environment(quotes)
+                .frame(minWidth: 1100, minHeight: 520)
+        }
+        .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Refresh Prices") { Task { await quotes.refresh(store) } }
+                    .keyboardShortcut("r")
+            }
         }
     }
 }
