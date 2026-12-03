@@ -16,6 +16,16 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
         case skip
     }
 
+    /// How an amount-sized purchase is turned into a quantity.
+    public enum Rounding: String, Codable, CaseIterable, Sendable {
+        /// Spend exactly the amount (fractional shares / units).
+        case exact
+        /// The most whole lots that fit in the amount; nothing when one lot costs more.
+        case down
+        /// The nearest whole number of lots, which may go over the amount; nothing when that is 0 lots.
+        case nearest
+    }
+
     public var id: UUID
     /// Calendar weekday: 1 = Sunday … 6 = Friday, 7 = Saturday.
     public var weekday: Int
@@ -24,6 +34,10 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     public var sizeKind: SizeKind
     /// CNY per purchase for `.amount`, shares / units per purchase for `.quantity`.
     public var size: Double
+    /// How `.amount` purchases round to whole lots; ignored for `.quantity`.
+    public var rounding: Rounding
+    /// Shares / units per lot for `rounding`, e.g. 100 for an A-share board lot (一手).
+    public var lotSize: Double
     public var nonTradingDay: NonTradingDayRule
     /// First day the plan may buy (`yyyy-MM-dd`). Every-other-week plans count from the first matching weekday.
     public var start: String
@@ -35,18 +49,42 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     public var processedThrough: String
 
     public init(id: UUID = UUID(), weekday: Int = 6, everyWeeks: Int = 1, sizeKind: SizeKind = .amount,
-                size: Double, nonTradingDay: NonTradingDayRule = .nextTradingDay, start: String,
+                size: Double, rounding: Rounding = .exact, lotSize: Double = 100, nonTradingDay: NonTradingDayRule = .nextTradingDay, start: String,
                 end: String? = nil, isPaused: Bool = false, processedThrough: String? = nil) {
         self.id = id
         self.weekday = weekday
         self.everyWeeks = everyWeeks
         self.sizeKind = sizeKind
         self.size = size
+        self.rounding = rounding
+        self.lotSize = lotSize
         self.nonTradingDay = nonTradingDay
         self.start = start
         self.end = end
         self.isPaused = isPaused
         self.processedThrough = processedThrough ?? DayKey.adding(-1, to: start)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, weekday, everyWeeks, sizeKind, size, rounding, lotSize, nonTradingDay, start, end, isPaused,
+             processedThrough
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        weekday = try c.decode(Int.self, forKey: .weekday)
+        everyWeeks = try c.decode(Int.self, forKey: .everyWeeks)
+        sizeKind = try c.decode(SizeKind.self, forKey: .sizeKind)
+        size = try c.decode(Double.self, forKey: .size)
+        // Plans saved before rounding was configurable; `Holding` fills in the market's old default.
+        rounding = try c.decodeIfPresent(Rounding.self, forKey: .rounding) ?? .exact
+        lotSize = try c.decodeIfPresent(Double.self, forKey: .lotSize) ?? 100
+        nonTradingDay = try c.decode(NonTradingDayRule.self, forKey: .nonTradingDay)
+        start = try c.decode(String.self, forKey: .start)
+        end = try c.decodeIfPresent(String.self, forKey: .end)
+        isPaused = try c.decode(Bool.self, forKey: .isPaused)
+        processedThrough = try c.decode(String.self, forKey: .processedThrough)
     }
 
     /// First day on or after `start` that falls on `weekday`.
@@ -90,9 +128,9 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     /// skipped or bought at the next trading day's close, per `nonTradingDay`. A day with no bar on or after it
     /// yet (today, the future, a fund NAV not published yet) stops the run; it stays pending for next time.
     ///
-    /// With a `boardLot` (stocks / ETFs), an amount-sized purchase buys the most whole lots that fit in the amount;
-    /// a day where one lot costs more than the amount is handled but buys nothing.
-    public func run(bars: [DailyBar], boardLot: Double? = nil) -> (lots: [Lot], processedThrough: String) {
+    /// Amount-sized purchases round to whole lots per `rounding`; a day that rounds to no lots is handled but
+    /// buys nothing.
+    public func run(bars: [DailyBar]) -> (lots: [Lot], processedThrough: String) {
         guard let last = bars.last?.date else { return ([], processedThrough) }
         var lots: [Lot] = []
         var cursor = processedThrough
@@ -102,26 +140,26 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
             guard i < bars.count else { break }
             let bar = bars[i]
             if bar.date == day || nonTradingDay == .nextTradingDay {
-                if let lot = lot(at: bar, boardLot: boardLot) { lots.append(lot) }
+                if let lot = lot(at: bar) { lots.append(lot) }
             }
             cursor = day
         }
         return (lots, cursor)
     }
 
-    private func lot(at bar: DailyBar, boardLot: Double?) -> Lot? {
+    private func lot(at bar: DailyBar) -> Lot? {
         guard bar.close > 0, size > 0, let day = DayKey.date(bar.date) else { return nil }
         let cost: Double
-        switch (sizeKind, boardLot) {
-        case (.quantity, _):
+        if sizeKind == .quantity {
             cost = size * bar.close
-        case (.amount, let lot?) where lot > 0:
-            // Tolerance so e.g. ¥1000 at 10.00 is exactly one lot despite floating-point error.
-            let shares = (size / (bar.close * lot) + 1e-9).rounded(.down) * lot
-            guard shares > 0 else { return nil }
-            cost = shares * bar.close
-        case (.amount, _):
+        } else if rounding == .exact || lotSize <= 0 {
             cost = size
+        } else {
+            let lots = size / (bar.close * lotSize)
+            // Tolerance so e.g. ¥1000 at 10.00 is exactly one lot despite floating-point error.
+            let whole = rounding == .down ? (lots + 1e-9).rounded(.down) : lots.rounded()
+            guard whole > 0 else { return nil }
+            cost = whole * lotSize * bar.close
         }
         // Dated at the 15:00 close, China time.
         return Lot(date: day.addingTimeInterval(15 * 3600), price: bar.close, cost: cost, planID: id)
@@ -138,7 +176,7 @@ public enum DCARunner {
                   from < DayKey.key(.now) else { continue }
             let bars = await history.history(holding.symbol, from: from)
             for plan in active {
-                let (lots, cursor) = plan.run(bars: bars, boardLot: holding.market.boardLot)
+                let (lots, cursor) = plan.run(bars: bars)
                 guard cursor != plan.processedThrough else { continue }
                 store.applyPlanRun(holdingID: holding.id, planID: plan.id, lots: lots,
                                    from: plan.processedThrough, to: cursor)

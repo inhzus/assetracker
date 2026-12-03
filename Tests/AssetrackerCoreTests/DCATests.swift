@@ -53,26 +53,43 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         #expect(byUnits.lots.allSatisfy { $0.cost == 250 && abs($0.quantity - 100) < 1e-9 && $0.planID == plan.id })
     }
 
-    @Test func stockAmountBuysWholeBoardLots() {
-        let plan = DCAPlan(weekday: 6, size: 500, start: "2026-11-01")
-        func run(_ close: Double, _ size: Double = 500) -> (lots: [Lot], processedThrough: String) {
-            var p = plan
-            p.size = size
-            return p.run(bars: bars("2026-11-02", "2026-11-30", close: close), boardLot: 100)
+    private func runAmount(_ rounding: DCAPlan.Rounding, lot: Double = 100, size: Double = 500,
+                           close: Double) -> (lots: [Lot], processedThrough: String) {
+        DCAPlan(weekday: 6, size: size, rounding: rounding, lotSize: lot, start: "2026-11-01")
+            .run(bars: bars("2026-11-02", "2026-11-30", close: close))
+    }
+
+    @Test func amountRoundsDownToWholeLots() {
+        func run(_ close: Double, lot: Double = 100, size: Double = 500) -> [Lot] {
+            runAmount(.down, lot: lot, size: size, close: close).lots
         }
         // ¥500 at 2.50 → exactly 200 shares.
-        #expect(run(2.5).lots.allSatisfy { abs($0.quantity - 200) < 1e-9 && abs($0.cost - 500) < 1e-9 })
+        #expect(run(2.5).allSatisfy { abs($0.quantity - 200) < 1e-9 && abs($0.cost - 500) < 1e-9 })
         // ¥500 at 3.00 → 100 shares (200 would be ¥600), costing ¥300.
-        #expect(run(3).lots.allSatisfy { abs($0.quantity - 100) < 1e-9 && abs($0.cost - 300) < 1e-9 })
+        #expect(run(3).allSatisfy { abs($0.quantity - 100) < 1e-9 && abs($0.cost - 300) < 1e-9 })
         // ¥1000 at 10.00 → exactly one lot.
-        #expect(run(10, 1000).lots.allSatisfy { abs($0.quantity - 100) < 1e-9 })
+        #expect(run(10, size: 1000).allSatisfy { abs($0.quantity - 100) < 1e-9 })
+        // Lot of 200: ¥1000 at 2.00 → 400 shares; lot of 1: ¥500 at 3.00 → 166 shares.
+        #expect(run(2, lot: 200, size: 1000).allSatisfy { abs($0.quantity - 400) < 1e-9 })
+        #expect(run(3, lot: 1).allSatisfy { abs($0.quantity - 166) < 1e-9 && abs($0.cost - 498) < 1e-9 })
         // ¥500 at 6.00: one lot costs ¥600, so nothing is bought, but the days still count as handled.
-        let none = run(6)
+        let none = runAmount(.down, close: 6)
         #expect(none.lots.isEmpty)
         #expect(none.processedThrough == "2026-11-27")
-        // Funds (no board lot) keep the exact amount.
-        #expect(plan.run(bars: bars("2026-11-02", "2026-11-30", close: 3)).lots.allSatisfy { $0.cost == 500 })
-        #expect(Market.sh.boardLot == 100 && Market.fund.boardLot == nil)
+    }
+
+    @Test func amountRoundsToNearestLotOrExact() {
+        // ¥500 at 3.00 = 1.67 lots → 2 lots, ¥600 (over the amount).
+        let near = runAmount(.nearest, close: 3).lots
+        #expect(near.count == 4 && near.allSatisfy { abs($0.quantity - 200) < 1e-9 && abs($0.cost - 600) < 1e-9 })
+        // ¥500 at 4.00 = 1.25 lots → 1 lot, ¥400.
+        #expect(runAmount(.nearest, close: 4).lots.allSatisfy { abs($0.cost - 400) < 1e-9 })
+        // ¥100 at 3.00 = 0.33 lots → nothing, days still handled.
+        let none = runAmount(.nearest, size: 100, close: 3)
+        #expect(none.lots.isEmpty && none.processedThrough == "2026-11-27")
+        // Exact ignores the lot size.
+        #expect(runAmount(.exact, close: 3).lots.allSatisfy { $0.cost == 500 })
+        #expect(Market.sh.defaultLotSize == 100 && Market.fund.defaultLotSize == 1)
     }
 
     @Test func holidayBuysNextTradingDayOrSkips() {
@@ -153,5 +170,23 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         let plan = DCAPlan(sizeKind: .quantity, size: 100, start: "2026-11-01")
         let planJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(plan)) as? [String: Any]
         #expect(planJSON?["sizeKind"] as? String == "units")
+    }
+
+    @Test func plansFromBeforeRoundingKeepOldRule() throws {
+        func holding(_ market: String, plan extra: String = "") throws -> Holding {
+            let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","code":"600519","market":"\#(market)","lots":[],"plans":[{"id":"8F9619FF-8B86-D011-B42D-00C04FC964FF","weekday":6,"everyWeeks":1,"sizeKind":"amount","size":500,"nonTradingDay":"nextTradingDay","start":"2026-11-01","isPaused":false,"processedThrough":"2026-10-31"\#(extra)}]}"#
+            return try JSONDecoder().decode(Holding.self, from: Data(json.utf8))
+        }
+        let stock = try holding("sh").plans[0]
+        #expect(stock.rounding == .down && stock.lotSize == 100)
+        #expect(try holding("jj").plans[0].rounding == .exact)
+        // Saved values win.
+        let saved = try holding("sh", plan: #","rounding":"nearest","lotSize":200"#).plans[0]
+        #expect(saved.rounding == .nearest && saved.lotSize == 200)
+        let fundExact = try holding("sh", plan: #","rounding":"exact","lotSize":100"#).plans[0]
+        #expect(fundExact.rounding == .exact)
+        // Round-trips.
+        let h = Holding(code: "600519", market: .sh, plans: [DCAPlan(size: 500, rounding: .nearest, lotSize: 200, start: "2026-11-01")])
+        #expect(try JSONDecoder().decode(Holding.self, from: JSONEncoder().encode(h)) == h)
     }
 }

@@ -8,13 +8,24 @@ enum ProductKind: String, CaseIterable, Identifiable {
 }
 
 final class LotForm: ObservableObject {
+    enum Entry: Hashable { case shares, amount }
+
     @Published var price = ""
-    /// Total paid; entered for funds, which are bought by amount.
+    /// Total paid; the input when entering by amount.
     @Published var amount = ""
-    /// Shares bought; entered for stocks / ETFs, which are bought by the share.
+    /// Shares / units bought; the input when entering by quantity.
     @Published var shares = ""
     @Published var date = Date.now
-    /// Funds are entered by amount, stocks / ETFs by shares.
+    /// Which of `shares` / `amount` is typed in; the other is calculated.
+    @Published var entry: Entry {
+        didSet {
+            // Carry the calculated value over so switching loses nothing.
+            guard entry != oldValue else { return }
+            if entry == .amount, let a = amountValue(for: oldValue) { amount = Fmt.plain(Self.tidy(a, 2)) }
+            if entry == .shares, let q = quantity(for: oldValue) { shares = Fmt.plain(Self.tidy(q, 4)) }
+        }
+    }
+    /// Only changes labels and the default entry: units vs shares.
     @Published var isFund: Bool
     /// Preserved when editing so the stored lot is replaced, not duplicated.
     let id: UUID
@@ -22,6 +33,7 @@ final class LotForm: ObservableObject {
     init(lot: Lot? = nil, isFund: Bool = false) {
         id = lot?.id ?? UUID()
         self.isFund = isFund
+        entry = Self.defaultEntry(isFund: isFund)
         if let lot {
             price = Fmt.plain(lot.price)
             amount = Fmt.plain(lot.cost)
@@ -31,14 +43,29 @@ final class LotForm: ObservableObject {
         }
     }
 
+    /// Funds are usually bought by amount, stocks / ETFs by the share.
+    static func defaultEntry(isFund: Bool) -> Entry { isFund ? .amount : .shares }
+    private static func tidy(_ v: Double, _ places: Double) -> Double {
+        let f = pow(10, places)
+        return (v * f).rounded() / f
+    }
+
     var priceValue: Double? { Fmt.parse(price).flatMap { $0 > 0 ? $0 : nil } }
-    var sharesValue: Double? { Fmt.parse(shares).flatMap { $0 > 0 ? $0 : nil } }
-    /// Entered amount for funds; price × shares for stocks / ETFs.
-    var amountValue: Double? {
-        if isFund { return Fmt.parse(amount).flatMap { $0 > 0 ? $0 : nil } }
-        guard let p = priceValue, let n = sharesValue else { return nil }
+    private func positive(_ s: String) -> Double? { Fmt.parse(s).flatMap { $0 > 0 ? $0 : nil } }
+    private func amountValue(for entry: Entry) -> Double? {
+        if entry == .amount { return positive(amount) }
+        guard let p = priceValue, let n = positive(shares) else { return nil }
         return p * n
     }
+    private func quantity(for entry: Entry) -> Double? {
+        if entry == .shares { return positive(shares) }
+        guard let p = priceValue, let a = positive(amount) else { return nil }
+        return a / p
+    }
+    /// Typed in, or price × shares.
+    var amountValue: Double? { amountValue(for: entry) }
+    /// Typed in, or amount ÷ price.
+    var quantityValue: Double? { quantity(for: entry) }
     var lot: Lot? {
         guard let p = priceValue, let a = amountValue else { return nil }
         return Lot(id: id, date: date, price: p, cost: a)
@@ -48,19 +75,25 @@ final class LotForm: ObservableObject {
 struct LotFields: View {
     @ObservedObject var form: LotForm
     var body: some View {
+        let noun = form.isFund ? "Units" : "Shares"
         // Fund NAVs have 4 decimals; stock prices 2. Only affects the placeholder.
         TextField(form.isFund ? "Price per unit" : "Price per share", text: $form.price,
                   prompt: Text(form.isFund ? "e.g. 1.2345" : "e.g. 12.34"))
             .accessibilityIdentifier("costField")
-        if form.isFund {
+        Picker("Enter by", selection: $form.entry) {
+            Text(noun).tag(LotForm.Entry.shares)
+            Text("Amount (¥)").tag(LotForm.Entry.amount)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("lotEntryKind")
+        if form.entry == .amount {
             TextField("Amount (¥)", text: $form.amount, prompt: Text("e.g. 10000"))
                 .accessibilityIdentifier("amountField")
-            LabeledContent("Units") {
-                Text(form.priceValue.flatMap { c in form.amountValue.map { Fmt.num($0 / c) } } ?? "—")
-                    .monospacedDigit()
+            LabeledContent(noun) {
+                Text(form.quantityValue.map { Fmt.num($0) } ?? "—").monospacedDigit()
             }
         } else {
-            TextField("Shares", text: $form.shares, prompt: Text("e.g. 100"))
+            TextField(noun, text: $form.shares, prompt: Text(form.isFund ? "e.g. 1000" : "e.g. 100"))
                 .accessibilityIdentifier("sharesField")
             LabeledContent("Amount") {
                 Text(form.amountValue.map { Fmt.money($0) } ?? "—").monospacedDigit()
@@ -160,7 +193,10 @@ struct AddHoldingSheet: View {
         }
         // LotForm is nested; forward its changes so validation re-evaluates.
         .onReceive(form.lot.objectWillChange) { form.objectWillChange.send() }
-        .onChange(of: form.kind, initial: true) { form.lot.isFund = form.kind == .fund }
+        .onChange(of: form.kind, initial: true) {
+            form.lot.isFund = form.kind == .fund
+            form.lot.entry = LotForm.defaultEntry(isFund: form.lot.isFund)
+        }
         .task(id: form.codeValid ? form.market.rawValue + form.trimmedCode : "") {
             form.lookup = nil
             guard form.codeValid else { return }
@@ -258,6 +294,8 @@ final class DCAForm: ObservableObject {
     @Published var everyWeeks = 1
     @Published var sizeKind: DCAPlan.SizeKind = .amount
     @Published var size = ""
+    @Published var rounding: DCAPlan.Rounding = .exact
+    @Published var lotSize = ""
     @Published var nonTradingDay: DCAPlan.NonTradingDayRule = .nextTradingDay
     @Published var start = Date.now
     @Published var hasEnd = false
@@ -268,25 +306,38 @@ final class DCAForm: ObservableObject {
     init(plan: DCAPlan? = nil, isFund: Bool = false) {
         original = plan
         // Stocks / ETFs are usually bought by the share.
-        guard let plan else { sizeKind = isFund ? .amount : .quantity; return }
+        guard let plan else {
+            sizeKind = isFund ? .amount : .quantity
+            // Stocks / ETFs default to whole board lots (一手); funds to the exact amount.
+            rounding = isFund ? .exact : .down
+            lotSize = Fmt.plain((isFund ? Market.fund : .sh).defaultLotSize)
+            return
+        }
         weekday = plan.weekday
         everyWeeks = plan.everyWeeks
         sizeKind = plan.sizeKind
         size = Fmt.plain(plan.size)
+        rounding = plan.rounding
+        lotSize = Fmt.plain(plan.lotSize)
         nonTradingDay = plan.nonTradingDay
         start = DayKey.date(plan.start) ?? .now
         if let e = plan.end.flatMap(DayKey.date) { hasEnd = true; end = e }
     }
 
     var sizeValue: Double? { Fmt.parse(size).flatMap { $0 > 0 ? $0 : nil } }
+    var lotSizeValue: Double? { Fmt.parse(lotSize).flatMap { $0 > 0 ? $0 : nil } }
+    /// Rounding only applies to amount-sized plans.
+    var usesLots: Bool { sizeKind == .amount && rounding != .exact }
 
     var plan: DCAPlan? {
         guard let s = sizeValue else { return nil }
+        if usesLots && lotSizeValue == nil { return nil }
         let startKey = original?.start ?? DayKey.key(start)
         let endKey = hasEnd ? DayKey.key(end) : nil
         if let endKey, endKey < startKey { return nil }
         return DCAPlan(id: original?.id ?? UUID(), weekday: weekday, everyWeeks: everyWeeks,
-                              sizeKind: sizeKind, size: s, nonTradingDay: nonTradingDay, start: startKey,
+                              sizeKind: sizeKind, size: s, rounding: rounding,
+                              lotSize: lotSizeValue ?? original?.lotSize ?? 100, nonTradingDay: nonTradingDay, start: startKey,
                               end: endKey, isPaused: original?.isPaused ?? false,
                               processedThrough: original?.processedThrough)
     }
@@ -339,6 +390,21 @@ struct DCASheet: View {
                 TextField(form.sizeKind == .amount ? "Amount per purchase (¥)" : (isFund ? "Units per purchase" : "Shares per purchase"), text: $form.size,
                           prompt: Text(form.sizeKind == .amount ? "e.g. 500" : (isFund ? "e.g. 200" : "e.g. 100")))
                     .accessibilityIdentifier("planSizeField")
+                if form.sizeKind == .amount {
+                    Picker("Round to lots", selection: $form.rounding) {
+                        Text("Down").tag(DCAPlan.Rounding.down)
+                        Text("Nearest").tag(DCAPlan.Rounding.nearest)
+                        Text("Exact").tag(DCAPlan.Rounding.exact)
+                    }
+                    .pickerStyle(.segmented)
+                    .help("Down: whole lots within the amount. Nearest: closest whole number of lots. Exact: spend the exact amount.")
+                    .accessibilityIdentifier("planRounding")
+                    if form.rounding != .exact {
+                        TextField(isFund ? "Lot size (units)" : "Lot size (shares)", text: $form.lotSize,
+                                  prompt: Text(isFund ? "e.g. 1" : "e.g. 100"))
+                            .accessibilityIdentifier("planLotSize")
+                    }
+                }
                 Picker("If not a trading day", selection: $form.nonTradingDay) {
                     Text("Buy next trading day").tag(DCAPlan.NonTradingDayRule.nextTradingDay)
                     Text("Skip that period").tag(DCAPlan.NonTradingDayRule.skip)
@@ -368,11 +434,16 @@ struct DCASheet: View {
 
     private var footer: String {
         guard let plan = form.plan else {
+            if form.sizeValue != nil && form.usesLots && form.lotSizeValue == nil { return "Enter a lot size." }
             return form.hasEnd && form.sizeValue != nil ? "The end date is before the start." : "Purchases use each day's closing price\(isFund ? " (NAV)" : "")."
         }
         let next = plan.nextDay.map { "next \(Fmt.dayTitle($0))" } ?? "no more purchases"
-        let lots = !isFund && plan.sizeKind == .amount
-            ? " Buys whole 100-share lots up to \(Fmt.money(plan.size)); skipped when one lot costs more." : ""
+        let lot = "\(Fmt.plain(plan.lotSize))-\(isFund ? "unit" : "share") lots"
+        let lots = switch (plan.sizeKind, plan.rounding) {
+        case (.amount, .down): " Buys whole \(lot) up to \(Fmt.money(plan.size)); skipped when one lot costs more."
+        case (.amount, .nearest): " Buys the nearest whole number of \(lot) to \(Fmt.money(plan.size)), which may go over; skipped when that is none."
+        default: ""
+        }
         return "\(plan.summary(isFund: isFund)) · \(next). Purchases are added once the day's close\(isFund ? " (NAV)" : "") is out.\(lots)"
     }
 }

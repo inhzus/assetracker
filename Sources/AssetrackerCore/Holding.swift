@@ -20,8 +20,8 @@ public enum Market: String, Codable, CaseIterable, Sendable, Identifiable {
     public var quantityNoun: String { self == .fund ? "units" : "shares" }
     public var quantityTitle: String { self == .fund ? "Units" : "Shares" }
 
-    /// Exchange board lot (一手): stocks / ETFs trade in multiples of 100 shares; funds have no lot.
-    public var boardLot: Double? { self == .fund ? nil : 100 }
+    /// Default lot size for DCA rounding: the 100-share board lot (一手) for stocks / ETFs, 1 unit for funds.
+    public var defaultLotSize: Double { self == .fund ? 1 : 100 }
 
     /// Infer the exchange for a 6-digit stock/ETF code.
     public static func inferExchange(for code: String) -> Market {
@@ -92,6 +92,14 @@ public struct Holding: Codable, Identifiable, Hashable, Sendable {
         lots = try c.decodeIfPresent([Lot].self, forKey: .lots) ?? []
         // Portfolios saved before plans existed have no `plans` key.
         plans = try c.decodeIfPresent([DCAPlan].self, forKey: .plans) ?? []
+        // Plans saved before rounding was configurable keep the old rule: whole 100-share lots, rounded down,
+        // for stocks / ETFs; the exact amount for funds.
+        struct Probe: Decodable { var rounding: String? }
+        let probes = try c.decodeIfPresent([Probe].self, forKey: .plans) ?? []
+        for (i, probe) in probes.enumerated() where probe.rounding == nil && i < plans.count {
+            plans[i].rounding = market == .fund ? .exact : .down
+            plans[i].lotSize = market.defaultLotSize
+        }
     }
 
     /// Symbol used by the gtimg API, e.g. `sh600519`, `jj110022`.
