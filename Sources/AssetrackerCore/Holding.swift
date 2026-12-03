@@ -32,7 +32,7 @@ public struct Lot: Codable, Identifiable, Hashable, Sendable {
     public var costPerUnit: Double
     /// Total money invested in this buy (CNY).
     public var amount: Double
-    /// The regular investment plan that generated this buy; nil for buys entered by hand.
+    /// The DCA plan that generated this buy; nil for buys entered by hand.
     public var planID: UUID?
 
     public init(id: UUID = UUID(), date: Date = .now, costPerUnit: Double, amount: Double, planID: UUID? = nil) {
@@ -52,11 +52,11 @@ public struct Holding: Codable, Identifiable, Hashable, Sendable {
     public var market: Market
     public var name: String
     public var lots: [Lot]
-    /// Regular investment (定投) plans that add buys on a schedule.
-    public var plans: [InvestmentPlan]
+    /// DCA (定投) plans that add buys on a schedule.
+    public var plans: [DCAPlan]
 
     public init(id: UUID = UUID(), code: String, market: Market, name: String = "", lots: [Lot] = [],
-                plans: [InvestmentPlan] = []) {
+                plans: [DCAPlan] = []) {
         self.id = id
         self.code = code
         self.market = market
@@ -75,7 +75,7 @@ public struct Holding: Codable, Identifiable, Hashable, Sendable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         lots = try c.decodeIfPresent([Lot].self, forKey: .lots) ?? []
         // Portfolios saved before plans existed have no `plans` key.
-        plans = try c.decodeIfPresent([InvestmentPlan].self, forKey: .plans) ?? []
+        plans = try c.decodeIfPresent([DCAPlan].self, forKey: .plans) ?? []
     }
 
     /// Symbol used by the gtimg API, e.g. `sh600519`, `jj110022`.

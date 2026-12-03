@@ -17,12 +17,12 @@ Package.swift
 Sources/
   AssetrackerCore/        # UI-free logic; this is what the tests cover
     DailyPnL.swift        #   per-day earn/loss from daily bars + realtime quotes
+    DCA.swift             #   DCA (定投) plans: schedule, due days → lots, DCARunner
     History.swift         #   DayKey dates, daily bars (gtimg kline, eastmoney fund NAV), HistoryBook
     Holding.swift         #   Market / Lot / Holding model, exchange inference, gtimg symbol
     MarketCache.swift     #   SQLite cache for quotes and daily bars
     PnL.swift             #   per-holding and total P&L math
     PortfolioStore.swift  #   JSON persistence (@Observable, @MainActor)
-    RegularInvestment.swift # 定投 plans: schedule, turning due days into lots, PlanRunner
     Quote.swift           #   gtimg quote parsing + fetching, QuoteBook (5-min per-symbol throttle)
     SQLite.swift          #   thin wrapper over the SDK's SQLite3 module
   Assetracker/            # SwiftUI app (executable target)

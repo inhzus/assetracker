@@ -37,7 +37,7 @@ struct AssetrackerApp: App {
                 Button("Refresh Prices") {
                     Task {
                         await quotes.refresh(store)
-                        await PlanRunner.run(store: store, history: history)
+                        await DCARunner.run(store: store, history: history)
                     }
                 }
                     .keyboardShortcut("r")

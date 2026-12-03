@@ -211,9 +211,9 @@ struct LotSheet: View {
     }
 }
 
-// MARK: - Regular investment plans
+// MARK: - DCA plans
 
-extension InvestmentPlan {
+extension DCAPlan {
     /// "Fri" for the plan's weekday.
     var weekdayName: String { Self.weekdayNames[(weekday - 1 + 7) % 7] }
     static var weekdayNames: [String] {
@@ -228,19 +228,19 @@ extension InvestmentPlan {
     var summary: String { "\(frequencyText) · \(sizeText)" }
 }
 
-final class PlanForm: ObservableObject {
+final class DCAForm: ObservableObject {
     @Published var weekday = 6
     @Published var everyWeeks = 1
-    @Published var sizeKind: InvestmentPlan.SizeKind = .amount
+    @Published var sizeKind: DCAPlan.SizeKind = .amount
     @Published var size = ""
-    @Published var nonTradingDay: InvestmentPlan.NonTradingDayRule = .nextTradingDay
+    @Published var nonTradingDay: DCAPlan.NonTradingDayRule = .nextTradingDay
     @Published var start = Date.now
     @Published var hasEnd = false
     @Published var end = Date.now
     /// Kept when editing so progress and buys stay attached to the same plan.
-    let original: InvestmentPlan?
+    let original: DCAPlan?
 
-    init(plan: InvestmentPlan? = nil) {
+    init(plan: DCAPlan? = nil) {
         original = plan
         guard let plan else { return }
         weekday = plan.weekday
@@ -254,30 +254,30 @@ final class PlanForm: ObservableObject {
 
     var sizeValue: Double? { Fmt.parse(size).flatMap { $0 > 0 ? $0 : nil } }
 
-    var plan: InvestmentPlan? {
+    var plan: DCAPlan? {
         guard let s = sizeValue else { return nil }
         let startKey = original?.start ?? DayKey.key(start)
         let endKey = hasEnd ? DayKey.key(end) : nil
         if let endKey, endKey < startKey { return nil }
-        return InvestmentPlan(id: original?.id ?? UUID(), weekday: weekday, everyWeeks: everyWeeks,
+        return DCAPlan(id: original?.id ?? UUID(), weekday: weekday, everyWeeks: everyWeeks,
                               sizeKind: sizeKind, size: s, nonTradingDay: nonTradingDay, start: startKey,
                               end: endKey, isPaused: original?.isPaused ?? false,
                               processedThrough: original?.processedThrough)
     }
 }
 
-/// Adds or edits a regular investment plan.
-struct PlanSheet: View {
+/// Adds or edits a DCA plan.
+struct DCASheet: View {
     let title: String
     let isFund: Bool
-    let onSave: (InvestmentPlan) -> Void
-    @StateObject private var form: PlanForm
+    let onSave: (DCAPlan) -> Void
+    @StateObject private var form: DCAForm
 
-    init(title: String, isFund: Bool, initial: InvestmentPlan? = nil, onSave: @escaping (InvestmentPlan) -> Void) {
+    init(title: String, isFund: Bool, initial: DCAPlan? = nil, onSave: @escaping (DCAPlan) -> Void) {
         self.title = title
         self.isFund = isFund
         self.onSave = onSave
-        _form = StateObject(wrappedValue: PlanForm(plan: initial))
+        _form = StateObject(wrappedValue: DCAForm(plan: initial))
     }
 
     var body: some View {
@@ -300,8 +300,8 @@ struct PlanSheet: View {
                 }
                 .accessibilityIdentifier("planWeekday")
                 Picker("Buy by", selection: $form.sizeKind) {
-                    Text("Amount (¥)").tag(InvestmentPlan.SizeKind.amount)
-                    Text("Units").tag(InvestmentPlan.SizeKind.units)
+                    Text("Amount (¥)").tag(DCAPlan.SizeKind.amount)
+                    Text("Units").tag(DCAPlan.SizeKind.units)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("planSizeKind")
@@ -309,8 +309,8 @@ struct PlanSheet: View {
                           prompt: Text(form.sizeKind == .amount ? "e.g. 500" : (isFund ? "e.g. 200" : "e.g. 100")))
                     .accessibilityIdentifier("planSizeField")
                 Picker("If not a trading day", selection: $form.nonTradingDay) {
-                    Text("Buy next trading day").tag(InvestmentPlan.NonTradingDayRule.nextTradingDay)
-                    Text("Skip that period").tag(InvestmentPlan.NonTradingDayRule.skip)
+                    Text("Buy next trading day").tag(DCAPlan.NonTradingDayRule.nextTradingDay)
+                    Text("Skip that period").tag(DCAPlan.NonTradingDayRule.skip)
                 }
                 .accessibilityIdentifier("planNonTradingDay")
             }

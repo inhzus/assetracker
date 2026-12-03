@@ -13,11 +13,11 @@ private func bars(_ from: String, _ to: String, closed: Set<String> = [], close:
 
 private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } }
 
-@Suite struct RegularInvestmentTests {
+@Suite struct DCATests {
     // 2026-11-06, 13, 20, 27 and 12-04 are Fridays.
 
     @Test func weeklySchedule() {
-        let p = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-03")
+        let p = DCAPlan(weekday: 6, size: 500, start: "2026-11-03")
         #expect(p.firstDay == "2026-11-06")
         #expect(p.processedThrough == "2026-11-02")
         #expect(p.scheduledDays(after: p.processedThrough, through: "2026-11-30")
@@ -26,7 +26,7 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
     }
 
     @Test func biweeklyScheduleAnchorsOnFirstDay() {
-        let p = InvestmentPlan(weekday: 6, everyWeeks: 2, size: 500, start: "2026-11-06")
+        let p = DCAPlan(weekday: 6, everyWeeks: 2, size: 500, start: "2026-11-06")
         #expect(p.scheduledDays(after: "2026-11-05", through: "2026-12-31")
                 == ["2026-11-06", "2026-11-20", "2026-12-04", "2026-12-18"])
         // Jumping ahead keeps the same two-week rhythm.
@@ -34,7 +34,7 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
     }
 
     @Test func endDateIsInclusive() {
-        var p = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01", end: "2026-11-20")
+        var p = DCAPlan(weekday: 6, size: 500, start: "2026-11-01", end: "2026-11-20")
         #expect(p.scheduledDays(after: p.processedThrough, through: "2026-12-31").last == "2026-11-20")
         #expect(!p.isFinished)
         p.processedThrough = "2026-11-20"
@@ -43,35 +43,35 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
 
     @Test func buysAtCloseByAmountAndUnits() {
         let b = bars("2026-11-02", "2026-11-30", close: 2.5)
-        let byAmount = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)
+        let byAmount = DCAPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)
         #expect(days(byAmount.lots) == ["2026-11-06", "2026-11-13", "2026-11-20", "2026-11-27"])
         #expect(byAmount.lots.allSatisfy { $0.amount == 500 && $0.costPerUnit == 2.5 && $0.shares == 200 })
         #expect(byAmount.processedThrough == "2026-11-27")
 
-        let plan = InvestmentPlan(weekday: 6, sizeKind: .units, size: 100, start: "2026-11-01")
+        let plan = DCAPlan(weekday: 6, sizeKind: .units, size: 100, start: "2026-11-01")
         let byUnits = plan.run(bars: b)
         #expect(byUnits.lots.allSatisfy { $0.amount == 250 && abs($0.shares - 100) < 1e-9 && $0.planID == plan.id })
     }
 
     @Test func holidayBuysNextTradingDayOrSkips() {
         let b = bars("2026-11-02", "2026-11-30", closed: ["2026-11-13", "2026-11-16"])
-        let next = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)
+        let next = DCAPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)
         #expect(days(next.lots) == ["2026-11-06", "2026-11-17", "2026-11-20", "2026-11-27"])
 
-        let skip = InvestmentPlan(weekday: 6, size: 500, nonTradingDay: .skip, start: "2026-11-01").run(bars: b)
+        let skip = DCAPlan(weekday: 6, size: 500, nonTradingDay: .skip, start: "2026-11-01").run(bars: b)
         #expect(days(skip.lots) == ["2026-11-06", "2026-11-20", "2026-11-27"])
         #expect(skip.processedThrough == "2026-11-27")
     }
 
     @Test func pendingDayWaitsForItsBar() {
         // Bars stop on Thursday 11-26 (e.g. today is Friday 11-27, or a fund NAV isn't out yet).
-        let p = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01")
+        let p = DCAPlan(weekday: 6, size: 500, start: "2026-11-01")
         let r = p.run(bars: bars("2026-11-02", "2026-11-26"))
         #expect(days(r.lots) == ["2026-11-06", "2026-11-13", "2026-11-20"])
         #expect(r.processedThrough == "2026-11-20")
 
         // A holiday Friday with no later bar yet also waits, rather than being skipped.
-        let skip = InvestmentPlan(weekday: 6, size: 500, nonTradingDay: .skip, start: "2026-11-01")
+        let skip = DCAPlan(weekday: 6, size: 500, nonTradingDay: .skip, start: "2026-11-01")
         let r2 = skip.run(bars: bars("2026-11-02", "2026-11-13", closed: ["2026-11-13"]))
         #expect(r2.processedThrough == "2026-11-06")
         #expect(skip.run(bars: []).lots.isEmpty)
@@ -82,7 +82,7 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         defer { try? FileManager.default.removeItem(at: url) }
         let store = PortfolioStore(fileURL: url)
         let hid = store.addHolding(code: "510300", market: .sh, lot: Lot(costPerUnit: 4, amount: 1000))
-        let plan = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01")
+        let plan = DCAPlan(weekday: 6, size: 500, start: "2026-11-01")
         store.addPlan(plan, to: hid)
 
         let b = bars("2026-11-02", "2026-11-20")

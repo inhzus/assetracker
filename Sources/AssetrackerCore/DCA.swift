@@ -1,8 +1,8 @@
 import Foundation
 
-/// A regular investment (定投) plan: buy a holding on one weekday, every week or every other week.
+/// A DCA (dollar-cost averaging, 定投) plan: buy a holding on one weekday, every week or every other week.
 /// Due buys are turned into ordinary lots (tagged with the plan's id) once that day's close / NAV is known.
-public struct InvestmentPlan: Codable, Identifiable, Hashable, Sendable {
+public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     public enum SizeKind: String, Codable, CaseIterable, Sendable {
         /// A fixed CNY amount per buy.
         case amount
@@ -116,7 +116,7 @@ public struct InvestmentPlan: Codable, Identifiable, Hashable, Sendable {
 
 /// Fills in due buys for every active plan, using cached / fetched daily bars.
 @MainActor
-public enum PlanRunner {
+public enum DCARunner {
     public static func run(store: PortfolioStore, history: HistoryBook) async {
         for holding in store.holdings {
             let active = holding.plans.filter { !$0.isPaused && !$0.isFinished }

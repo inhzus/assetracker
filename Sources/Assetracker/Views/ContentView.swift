@@ -10,10 +10,10 @@ struct LotEdit: Identifiable {
     var id: Lot.ID { lot.id }
 }
 
-struct PlanEdit: Identifiable {
+struct DCAEdit: Identifiable {
     let holdingID: Holding.ID
-    let plan: InvestmentPlan
-    var id: InvestmentPlan.ID { plan.id }
+    let plan: DCAPlan
+    var id: DCAPlan.ID { plan.id }
 }
 
 enum MainMode: String, CaseIterable, Identifiable {
@@ -46,7 +46,7 @@ final class UIState: ObservableObject {
     @Published var addLotFor: HoldingRef?
     @Published var editingLot: LotEdit?
     @Published var addPlanFor: HoldingRef?
-    @Published var editingPlan: PlanEdit?
+    @Published var editingPlan: DCAEdit?
     @Published var pendingDelete: Holding.ID?
     @Published var dismissedError: String?
     @Published var sortOrder = [KeyPathComparator(\HoldingRow.valueKey, order: .reverse)]
@@ -130,13 +130,13 @@ struct ContentView: View {
                 }
             }
             .sheet(item: $ui.addPlanFor) { ref in
-                PlanSheet(title: "Regular Investment — \(holding(ref.id).map(displayName) ?? "")",
+                DCASheet(title: "DCA — \(holding(ref.id).map(displayName) ?? "")",
                           isFund: holding(ref.id)?.market == .fund) { plan in
                     store.addPlan(plan, to: ref.id)
                 }
             }
             .sheet(item: $ui.editingPlan) { edit in
-                PlanSheet(title: "Edit Regular Investment — \(holding(edit.holdingID).map(displayName) ?? "")",
+                DCASheet(title: "Edit DCA — \(holding(edit.holdingID).map(displayName) ?? "")",
                           isFund: holding(edit.holdingID)?.market == .fund, initial: edit.plan) { plan in
                     store.updatePlan(plan, in: edit.holdingID)
                 }
@@ -155,11 +155,11 @@ struct ContentView: View {
             }
             // Refresh on launch and whenever the set of symbols changes (e.g. a holding was added).
             .task(id: Set(store.holdings.map(\.symbol))) { await quotes.refresh(store) }
-            // Fill in due regular-investment buys on launch, whenever a plan is added or edited, and hourly
+            // Fill in due DCA buys on launch, whenever a plan is added or edited, and hourly
             // after that so a long-running app picks up new closes.
             .task(id: planKey) {
                 while !Task.isCancelled {
-                    await PlanRunner.run(store: store, history: history)
+                    await DCARunner.run(store: store, history: history)
                     try? await Task.sleep(for: .seconds(3600))
                 }
             }
@@ -171,13 +171,13 @@ struct ContentView: View {
     }
 
     /// Changes when plans are added, removed or edited, but not when a run only moves their progress.
-    private var planKey: [InvestmentPlan] {
+    private var planKey: [DCAPlan] {
         store.holdings.flatMap(\.plans).map { var p = $0; p.processedThrough = ""; return p }
     }
 
     private func refresh() async {
         await quotes.refresh(store)
-        await PlanRunner.run(store: store, history: history)
+        await DCARunner.run(store: store, history: history)
     }
 
     private var subtitle: String {
@@ -262,7 +262,7 @@ struct ContentView: View {
                               onAddLot: { ui.addLotFor = HoldingRef(id: id) },
                               onEditLot: { ui.editingLot = LotEdit(holdingID: id, lot: $0) },
                               onAddPlan: { ui.addPlanFor = HoldingRef(id: id) },
-                              onEditPlan: { ui.editingPlan = PlanEdit(holdingID: id, plan: $0) },
+                              onEditPlan: { ui.editingPlan = DCAEdit(holdingID: id, plan: $0) },
                               onCopyCode: { copyCode(id) },
                               onDelete: { ui.pendingDelete = id })
         } else {

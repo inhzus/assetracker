@@ -83,14 +83,14 @@ public final class PortfolioStore {
         save()
     }
 
-    public func addPlan(_ plan: InvestmentPlan, to id: Holding.ID) {
+    public func addPlan(_ plan: DCAPlan, to id: Holding.ID) {
         guard let i = holdings.firstIndex(where: { $0.id == id }) else { return }
         holdings[i].plans.append(plan)
         save()
     }
 
     /// Replaces the plan with the same id. The stored progress is kept, so edits only affect days not handled yet.
-    public func updatePlan(_ plan: InvestmentPlan, in id: Holding.ID) {
+    public func updatePlan(_ plan: DCAPlan, in id: Holding.ID) {
         guard let i = holdings.firstIndex(where: { $0.id == id }),
               let j = holdings[i].plans.firstIndex(where: { $0.id == plan.id }) else { return }
         var plan = plan
@@ -100,7 +100,7 @@ public final class PortfolioStore {
     }
 
     /// Removes a plan. Its buys stay as manual buys unless `deleteLots` is set.
-    public func removePlan(_ planID: InvestmentPlan.ID, from id: Holding.ID, deleteLots: Bool) {
+    public func removePlan(_ planID: DCAPlan.ID, from id: Holding.ID, deleteLots: Bool) {
         guard let i = holdings.firstIndex(where: { $0.id == id }) else { return }
         holdings[i].plans.removeAll { $0.id == planID }
         if deleteLots {
@@ -115,7 +115,7 @@ public final class PortfolioStore {
 
     /// Records a plan run: adds its buys and moves its progress from `from` to `to`. Ignored when the plan's
     /// progress is no longer `from` (another run got there first), so buys are never added twice.
-    public func applyPlanRun(holdingID: Holding.ID, planID: InvestmentPlan.ID, lots: [Lot], from: String, to: String) {
+    public func applyPlanRun(holdingID: Holding.ID, planID: DCAPlan.ID, lots: [Lot], from: String, to: String) {
         guard let i = holdings.firstIndex(where: { $0.id == holdingID }),
               let j = holdings[i].plans.firstIndex(where: { $0.id == planID }),
               holdings[i].plans[j].processedThrough == from else { return }
