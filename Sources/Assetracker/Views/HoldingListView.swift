@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import AssetrackerCore
 
@@ -50,7 +51,7 @@ struct HoldingListView: View {
             .customizationID("holding")
             .disabledCustomizationBehavior(.visibility)
 
-            TableColumn("Price / Avg Cost", value: \.priceKey) { r in
+            TableColumn(Text("Price\nAvg Cost").font(.caption), value: \.priceKey) { r in
                 StackedNum(top: Fmt.num(r.pnl.price, digits: r.priceDigits),
                            bottom: Fmt.num(r.pnl.avgCost, digits: r.priceDigits))
                     .help("Latest price / your average cost")
@@ -69,7 +70,7 @@ struct HoldingListView: View {
             .customizationID("today")
             .alignment(.numeric)
 
-            TableColumn("Value / Cost Basis", value: \.valueKey) { r in
+            TableColumn(Text("Value\nCost Basis").font(.caption), value: \.valueKey) { r in
                 StackedNum(top: Fmt.num(r.pnl.marketValue), bottom: Fmt.num(r.pnl.costBasis))
                     .help("Market value / cost basis")
             }
@@ -125,6 +126,43 @@ struct HoldingListView: View {
         }
         .onDeleteCommand { if let id = ui.selection { onDelete(id) } }
         .accessibilityIdentifier("holdingsTable")
+        .background(TableHeaderHeight(height: 34))
+    }
+}
+
+/// SwiftUI's Table has a single-line header; this makes the backing NSTableView's header tall enough for the
+/// two-line titles of the stacked columns.
+private struct TableHeaderHeight: NSViewRepresentable {
+    let height: CGFloat
+
+    func makeNSView(context: Context) -> NSView { Probe(height: height) }
+    func updateNSView(_ view: NSView, context: Context) { (view as? Probe)?.apply() }
+
+    private final class Probe: NSView {
+        let height: CGFloat
+        init(height: CGFloat) { self.height = height; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.apply() }
+        }
+
+        func apply() {
+            // The table is a sibling, so look under the nearest ancestor that contains one.
+            var node = superview
+            while let n = node, Self.table(in: n) == nil { node = n.superview }
+            guard let table = node.flatMap(Self.table(in:)), let header = table.headerView,
+                  header.frame.height != height else { return }
+            header.frame.size.height = height
+            table.enclosingScrollView?.tile()
+        }
+
+        private static func table(in view: NSView) -> NSTableView? {
+            if let t = view as? NSTableView { return t }
+            for sub in view.subviews { if let t = table(in: sub) { return t } }
+            return nil
+        }
     }
 }
 

@@ -99,8 +99,73 @@ struct LotFields: View {
                 Text(form.amountValue.map { Fmt.money($0) } ?? "—").monospacedDigit()
             }
         }
-        DatePicker("Purchase date", selection: $form.date, in: ...Date.now, displayedComponents: .date)
-            .environment(\.locale, Fmt.locale)
+        DateField("Purchase date", date: $form.date, latest: .now)
+            .accessibilityIdentifier("purchaseDate")
+    }
+}
+
+/// A form row whose value is a date capsule; clicking it opens a graphical calendar in a popover.
+struct DateField: View {
+    let title: String
+    @Binding var date: Date
+    var latest: Date?
+    @StateObject private var model = Model()
+    @Environment(\.isEnabled) private var isEnabled
+
+    private final class Model: ObservableObject {
+        @Published var open = false
+    }
+
+    init(_ title: String, date: Binding<Date>, latest: Date? = nil) {
+        self.title = title
+        _date = date
+        self.latest = latest
+    }
+
+    /// Closes the popover once a different day is picked (month paging doesn't change the date).
+    private var pick: Binding<Date> {
+        Binding(get: { date }, set: { new in
+            let changed = !DayKey.calendar.isDate(new, inSameDayAs: date)
+            date = new
+            if changed { model.open = false }
+        })
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            Button { model.open.toggle() } label: {
+                Label(Fmt.date(date), systemImage: "calendar")
+                    .monospacedDigit()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(model.open ? AnyShapeStyle(Color.accentColor.opacity(0.18))
+                                           : AnyShapeStyle(.quaternary.opacity(0.6)), in: .capsule)
+                    .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title): \(Fmt.date(date))")
+            .popover(isPresented: $model.open, arrowEdge: .bottom) {
+                VStack(spacing: 8) {
+                    if let latest {
+                        DatePicker(title, selection: pick, in: ...latest, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                    } else {
+                        DatePicker(title, selection: pick, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                    }
+                    Button("Today") { pick.wrappedValue = .now; model.open = false }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                }
+                .labelsHidden()
+                .focusEffectDisabled()
+                .padding(12)
+                .environment(\.locale, Fmt.locale)
+                .environment(\.calendar, DayKey.calendar)  // Monday first, like the P&L calendar
+                .environment(\.timeZone, DayKey.calendar.timeZone)
+            }
+        }
     }
 }
 
@@ -412,7 +477,7 @@ struct DCASheet: View {
                 .accessibilityIdentifier("planNonTradingDay")
             }
             Section {
-                DatePicker("Start", selection: $form.start, displayedComponents: .date)
+                DateField("Start", date: $form.start)
                     .disabled(form.original != nil)
                     .help(form.original != nil ? "The start date can't be changed once a plan exists"
                                                  : "A past date fills in the purchases since then")
@@ -420,7 +485,7 @@ struct DCASheet: View {
                 Toggle("End date", isOn: $form.hasEnd)
                     .accessibilityIdentifier("planHasEnd")
                 if form.hasEnd {
-                    DatePicker("End", selection: $form.end, displayedComponents: .date)
+                    DateField("End", date: $form.end)
                         .accessibilityIdentifier("planEnd")
                 }
             } footer: {

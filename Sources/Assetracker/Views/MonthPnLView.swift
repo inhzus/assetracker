@@ -14,13 +14,22 @@ struct MonthPnLView: View {
         @Published var selectedDay: String?
         /// First day of the month shown; nil = the current month.
         @Published var month: String?
+        @Published var showMonthPicker = false
     }
 
-    private func shift(_ months: Int, from start: String) {
-        guard let d = DayKey.date(start),
+    /// First day of the month shown; reads state directly so keyboard shortcuts never act on a stale month.
+    private var shownStart: String {
+        let current = DayKey.monthStart(DayKey.key(.now))
+        return local.month.flatMap { $0 < current ? $0 : nil } ?? current
+    }
+
+    private func shift(_ months: Int) {
+        let current = DayKey.monthStart(DayKey.key(.now))
+        guard let d = DayKey.date(shownStart),
               let m = DayKey.calendar.date(byAdding: .month, value: months, to: d) else { return }
         let key = DayKey.monthStart(DayKey.key(m))
-        local.month = key == DayKey.monthStart(DayKey.key(.now)) ? nil : key
+        guard key <= current else { return }
+        local.month = key == current ? nil : key
         local.selectedDay = nil
     }
 
@@ -31,7 +40,7 @@ struct MonthPnLView: View {
     var body: some View {
         let today = DayKey.key(.now)
         let current = DayKey.monthStart(today)
-        let start = local.month.flatMap { $0 < current ? $0 : nil } ?? current
+        let start = shownStart
         let end = DayKey.monthEnd(start)
         let isCurrent = start == current
         let byHolding = DailyPnL.byHolding(holdings: store.holdings, bars: history.bars, quotes: quotes.quotes,
@@ -46,31 +55,24 @@ struct MonthPnLView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 12) {
-                    HStack(spacing: 2) {
-                        Button { shift(-1, from: start) } label: { Image(systemName: "chevron.left") }
-                            .keyboardShortcut(.leftArrow, modifiers: .command)
-                            .help("Previous month (⌘←)")
-                            .accessibilityLabel("Previous month")
-                            .accessibilityIdentifier("prevMonth")
-                        Button { shift(1, from: start) } label: { Image(systemName: "chevron.right") }
-                            .keyboardShortcut(.rightArrow, modifiers: .command)
-                            .disabled(isCurrent)
-                            .help("Next month (⌘→)")
-                            .accessibilityLabel("Next month")
-                            .accessibilityIdentifier("nextMonth")
+                // Scope menu shares the title row when there's room, otherwise drops below it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        titleRow(start: start, current: current)
+                        Spacer(minLength: 8)
+                        scopePicker
+                        nav(start: start, isCurrent: isCurrent)
                     }
-                    .buttonStyle(.borderless)
-                    .imageScale(.large)
-                    Text(Fmt.monthTitle(start)).font(.title2.weight(.semibold))
-                        .fixedSize()
-                    if history.isLoading { ProgressView().controlSize(.small) }
-                    Spacer(minLength: 8)
-                    Button("Today") { local.month = nil; local.selectedDay = nil }
-                        .disabled(isCurrent && local.selectedDay == nil)
-                        .help("Jump to the current month")
-                        .accessibilityIdentifier("thisMonth")
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            titleRow(start: start, current: current)
+                            Spacer(minLength: 8)
+                            nav(start: start, isCurrent: isCurrent)
+                        }
+                        scopePicker
+                    }
                 }
+                .background { shortcuts }
                 if let err = history.lastError, err != local.dismissedError {
                     ErrorBanner(message: err) { local.dismissedError = err }
                 }
@@ -124,17 +126,100 @@ struct MonthPnLView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var scopePicker: some View {
-        Picker("Show", selection: $ui.calendarScope) {
-            Text("Whole Portfolio").tag(Holding.ID?.none)
-            Divider()
-            ForEach(store.holdings) { h in
-                Text("\(name(h)) · \(h.code)").tag(Optional(h.id))
+    private func titleRow(start: String, current: String) -> some View {
+        HStack(spacing: 8) {
+            Button { local.showMonthPicker.toggle() } label: {
+                HStack(spacing: 6) {
+                    Text(Fmt.monthTitle(start)).font(.title2.weight(.semibold))
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(local.showMonthPicker ? 180 : 0))
+                }
+                .fixedSize()
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .help("Choose a month")
+            .accessibilityIdentifier("monthTitle")
+            .popover(isPresented: $local.showMonthPicker, attachmentAnchor: .point(.bottomTrailing), arrowEdge: .bottom) {
+                MonthPicker(shown: start, current: current) { key in
+                    local.month = key == current ? nil : key
+                    local.selectedDay = nil
+                    local.showMonthPicker = false
+                }
+            }
+            if history.isLoading { ProgressView().controlSize(.small) }
         }
-        .labelsHidden()
-        .pickerStyle(.menu)
+    }
+
+    /// Previous / Today / Next in one glass capsule.
+    private func nav(start: String, isCurrent: Bool) -> some View {
+        HStack(spacing: 0) {
+            Button { shift(-1) } label: {
+                Image(systemName: "chevron.left").frame(width: 22, height: 18)
+            }
+            .help("Previous month (⌘←)")
+            .accessibilityLabel("Previous month")
+            .accessibilityIdentifier("prevMonth")
+            Divider().frame(height: 14)
+            Button("Today") { local.month = nil; local.selectedDay = nil }
+                .padding(.horizontal, 4)
+                .disabled(isCurrent && local.selectedDay == nil)
+                .help("Jump to the current month")
+                .accessibilityIdentifier("thisMonth")
+            Divider().frame(height: 14)
+            Button { shift(1) } label: {
+                Image(systemName: "chevron.right").frame(width: 22, height: 18)
+            }
+            .disabled(isCurrent)
+            .help("Next month (⌘→)")
+            .accessibilityLabel("Next month")
+            .accessibilityIdentifier("nextMonth")
+        }
+        .buttonStyle(.borderless)
+        .fontWeight(.medium)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .fixedSize()
+    }
+
+    /// ⌘← / ⌘→ live on hidden buttons so they're registered once, whichever header layout is shown.
+    private var shortcuts: some View {
+        HStack(spacing: 0) {
+            Button("Previous month") { shift(-1) }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Next month") { shift(1) }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    private var scopePicker: some View {
+        let scoped = ui.calendarScope.flatMap { id in store.holdings.first { $0.id == id } }
+        return Menu {
+            Picker("Show", selection: $ui.calendarScope) {
+                Label("Whole Portfolio", systemImage: "chart.pie").tag(Holding.ID?.none)
+                Divider()
+                ForEach(store.holdings) { h in
+                    Text("\(name(h)) · \(h.code)").tag(Optional(h.id))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Label(scoped.map { "\(name($0)) · \($0.code)" } ?? "Whole Portfolio",
+                  systemImage: scoped == nil ? "chart.pie" : "chart.line.uptrend.xyaxis")
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .menuIndicator(.visible)
+        .buttonStyle(.glass)
+        .frame(maxWidth: 260)
+        .fixedSize(horizontal: false, vertical: true)
         .help("Show the whole portfolio or a single holding")
         .accessibilityIdentifier("calendarScope")
     }
@@ -143,11 +228,6 @@ struct MonthPnLView: View {
     private func side(summary: DailyPnL.Summary, scoped: Holding?, byHolding: [UUID: DailyPnL.Summary],
                       selected: String?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Showing").font(.callout).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                scopePicker
-            }
             MonthStats(summary: summary)
             if let selected {
                 if scoped == nil {
@@ -174,6 +254,87 @@ struct MonthPnLView: View {
         var cells: [String?] = Array(repeating: nil, count: lead) + DayKey.range(start, end).map(Optional.some)
         while cells.count % 7 != 0 { cells.append(nil) }
         return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
+    }
+}
+
+/// Year stepper over a 4×3 grid of months; months after the current one are disabled.
+private struct MonthPicker: View {
+    let shown: String
+    let current: String
+    let onPick: (String) -> Void
+    @StateObject private var model: Model
+
+    private final class Model: ObservableObject {
+        @Published var year: Int
+        init(year: Int) { self.year = year }
+    }
+
+    init(shown: String, current: String, onPick: @escaping (String) -> Void) {
+        self.shown = shown
+        self.current = current
+        self.onPick = onPick
+        _model = StateObject(wrappedValue: Model(year: Int(shown.prefix(4)) ?? 2000))
+    }
+
+    private static let names: [String] = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = Fmt.locale
+        return cal.shortStandaloneMonthSymbols
+    }()
+
+    private var year: Int {
+        get { model.year }
+        nonmutating set { model.year = newValue }
+    }
+
+    var body: some View {
+        let currentYear = Int(current.prefix(4)) ?? year
+        VStack(spacing: 12) {
+            HStack {
+                Button { year -= 1 } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel("Previous year")
+                Spacer()
+                Text(String(year)).font(.headline).monospacedDigit()
+                Spacer()
+                Button { year += 1 } label: { Image(systemName: "chevron.right") }
+                    .disabled(year >= currentYear)
+                    .accessibilityLabel("Next year")
+            }
+            .buttonStyle(.borderless)
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(0..<3, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<4, id: \.self) { col in
+                            cell(row * 4 + col + 1)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 236)
+    }
+
+    private func cell(_ month: Int) -> some View {
+        let key = String(format: "%04d-%02d-01", year, month)
+        let isShown = key == shown
+        let isCurrent = key == current
+        return Button { onPick(key) } label: {
+            Text(Self.names[month - 1])
+                .fontWeight(isShown ? .semibold : .regular)
+                .foregroundStyle(isShown ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .frame(maxWidth: .infinity, minHeight: 28)
+                .background(isShown ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear),
+                            in: .capsule)
+                .overlay {
+                    if isCurrent && !isShown { Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5) }
+                }
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .disabled(key > current)
+        .opacity(key > current ? 0.35 : 1)
+        .accessibilityIdentifier("month-\(key.prefix(7))")
     }
 }
 

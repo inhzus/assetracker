@@ -30,11 +30,10 @@ final class UIState: ObservableObject {
         didSet {
             if selection != nil, selection != oldValue {
                 showInspector = true
-                calendarScope = selection
             }
         }
     }
-    /// Holding shown in the calendar; nil = whole portfolio. Follows the table selection.
+    /// Holding shown in the calendar; nil = whole portfolio (the default).
     @Published var calendarScope: Holding.ID?
     /// Persisted so a selected row and its details panel agree across launches.
     @Published var showInspector: Bool {
