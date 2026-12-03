@@ -22,7 +22,7 @@ Sources/
     Holding.swift         #   Market / Lot / Holding model, exchange inference, gtimg symbol
     MarketCache.swift     #   SQLite cache for quotes and daily bars
     PnL.swift             #   per-holding and total P&L math
-    PortfolioStore.swift  #   JSON persistence (@Observable, @MainActor)
+    PortfolioStore.swift  #   JSON persistence (@Observable, @MainActor); format: docs/PORTFOLIO_FORMAT.md
     Quote.swift           #   gtimg quote parsing + fetching, QuoteBook (5-min per-symbol throttle)
     SQLite.swift          #   thin wrapper over the SDK's SQLite3 module
   Assetracker/            # SwiftUI app (executable target)

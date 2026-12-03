@@ -43,6 +43,8 @@ enum Fmt {
     /// "Thu, Dec 3"
     static func dayTitle(_ key: String) -> String { format(key, .dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
     /// "Oct 8, 2026"
+    /// "Dec 3, 2026" for a day key.
+    static func day(_ key: String) -> String { format(key, .dateTime.year().month(.abbreviated).day()) }
     static func date(_ d: Date) -> String { d.formatted(style(.dateTime.year().month(.abbreviated).day())) }
     /// Chart axis labels: "Oct 18"
     static var axisDay: Date.FormatStyle { style(.dateTime.month(.abbreviated).day()) }

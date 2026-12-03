@@ -36,7 +36,7 @@ struct MonthPnLView: View {
     /// First day of the first purchase year in scope (the current year when nothing is bought yet).
     private var firstYearStart: String {
         let today = DayKey.key(.now)
-        let first = scopedHoldings.flatMap(\.lots).map { DayKey.key($0.date) }.min() ?? today
+        let first = scopedHoldings.flatMap(\.lots).map(\.day).min() ?? today
         return DayKey.yearStart(min(first, today))
     }
 
@@ -256,7 +256,7 @@ struct MonthPnLView: View {
     /// A fund with no figure for `day` yet because that day's NAV isn't published.
     private func navPending(_ h: Holding, day: String, entry: DailyPnL.Entry?) -> Bool {
         guard zoom == .month, entry == nil, h.market == .fund, day <= DayKey.key(.now),
-              h.lots.contains(where: { DayKey.key($0.date) <= day }) else { return false }
+              h.lots.contains(where: { $0.day <= day }) else { return false }
         return day > (history.bars[h.symbol]?.last?.date ?? "")
     }
 

@@ -39,7 +39,7 @@ final class LotForm: ObservableObject {
             amount = Fmt.plain(lot.cost)
             let q = lot.quantity
             shares = Fmt.plain(abs(q - q.rounded()) < 1e-6 ? q.rounded() : q)
-            date = lot.date
+            date = DayKey.date(lot.day) ?? .now
         }
     }
 
@@ -68,7 +68,7 @@ final class LotForm: ObservableObject {
     var quantityValue: Double? { quantity(for: entry) }
     var lot: Lot? {
         guard let p = priceValue, let a = amountValue else { return nil }
-        return Lot(id: id, date: date, price: p, cost: a)
+        return Lot(id: id, day: DayKey.key(date), price: p, cost: a)
     }
 }
 

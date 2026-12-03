@@ -11,7 +11,7 @@ private func bars(_ from: String, _ to: String, closed: Set<String> = [], close:
     }
 }
 
-private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } }
+private func days(_ lots: [Lot]) -> [String] { lots.map(\.day) }
 
 @Suite struct DCATests {
     // 2026-11-06, 13, 20, 27 and 12-04 are Fridays.
@@ -152,41 +152,5 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         // Round-trips through disk.
         let reloaded = PortfolioStore(fileURL: url)
         #expect(reloaded.holdings == store.holdings)
-    }
-
-    @Test func decodesPortfolioFromBeforePlans() throws {
-        let json = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","code":"600519","market":"sh","name":"","lots":[{"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","date":786000000,"costPerUnit":10,"amount":1000}]}]"#
-        let h = try JSONDecoder().decode([Holding].self, from: Data(json.utf8))
-        #expect(h[0].plans.isEmpty && h[0].lots[0].planID == nil)
-    }
-
-    @Test func lotKeepsOriginalJSONKeys() throws {
-        let json = #"{"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","date":786000000,"costPerUnit":10,"amount":1000}"#
-        let lot = try JSONDecoder().decode(Lot.self, from: Data(json.utf8))
-        #expect(lot.price == 10 && lot.cost == 1000 && lot.quantity == 100)
-        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(lot)) as? [String: Any]
-        #expect(Set(encoded?.keys ?? [:].keys) == ["id", "date", "costPerUnit", "amount"])
-
-        let plan = DCAPlan(sizeKind: .quantity, size: 100, start: "2026-11-01")
-        let planJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(plan)) as? [String: Any]
-        #expect(planJSON?["sizeKind"] as? String == "units")
-    }
-
-    @Test func plansFromBeforeRoundingKeepOldRule() throws {
-        func holding(_ market: String, plan extra: String = "") throws -> Holding {
-            let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","code":"600519","market":"\#(market)","lots":[],"plans":[{"id":"8F9619FF-8B86-D011-B42D-00C04FC964FF","weekday":6,"everyWeeks":1,"sizeKind":"amount","size":500,"nonTradingDay":"nextTradingDay","start":"2026-11-01","isPaused":false,"processedThrough":"2026-10-31"\#(extra)}]}"#
-            return try JSONDecoder().decode(Holding.self, from: Data(json.utf8))
-        }
-        let stock = try holding("sh").plans[0]
-        #expect(stock.rounding == .down && stock.lotSize == 100)
-        #expect(try holding("jj").plans[0].rounding == .exact)
-        // Saved values win.
-        let saved = try holding("sh", plan: #","rounding":"nearest","lotSize":200"#).plans[0]
-        #expect(saved.rounding == .nearest && saved.lotSize == 200)
-        let fundExact = try holding("sh", plan: #","rounding":"exact","lotSize":100"#).plans[0]
-        #expect(fundExact.rounding == .exact)
-        // Round-trips.
-        let h = Holding(code: "600519", market: .sh, plans: [DCAPlan(size: 500, rounding: .nearest, lotSize: 200, start: "2026-11-01")])
-        #expect(try JSONDecoder().decode(Holding.self, from: JSONEncoder().encode(h)) == h)
     }
 }

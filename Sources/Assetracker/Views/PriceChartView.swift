@@ -66,7 +66,7 @@ struct PriceChartView: View {
 
     /// Earliest purchase day, a few days earlier so the first purchase has some line before it.
     private var firstPurchaseKey: String? {
-        holding.lots.map(\.date).min().map { DayKey.adding(-5, to: DayKey.key($0)) }
+        holding.lots.map(\.day).min().map { DayKey.adding(-5, to: $0) }
     }
 
     /// First day to show: a fixed span back from today, or just before the first purchase for `all`.
@@ -86,8 +86,8 @@ struct PriceChartView: View {
 
     private var purchases: [Purchase] {
         let start = startKey ?? ""
-        return holding.lots.filter { DayKey.key($0.date) >= start }.compactMap { lot in
-            DayKey.date(DayKey.key(lot.date)).map {
+        return holding.lots.filter { $0.day >= start }.compactMap { lot in
+            DayKey.date(lot.day).map {
                 Purchase(id: lot.id, date: $0, price: lot.price, quantity: lot.quantity)
             }
         }

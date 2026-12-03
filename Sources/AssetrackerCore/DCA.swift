@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A DCA (dollar-cost averaging, 定投) plan: buy a holding on one weekday, every week or every other week.
@@ -65,28 +66,6 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
         self.processedThrough = processedThrough ?? DayKey.adding(-1, to: start)
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case id, weekday, everyWeeks, sizeKind, size, rounding, lotSize, nonTradingDay, start, end, isPaused,
-             processedThrough
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(UUID.self, forKey: .id)
-        weekday = try c.decode(Int.self, forKey: .weekday)
-        everyWeeks = try c.decode(Int.self, forKey: .everyWeeks)
-        sizeKind = try c.decode(SizeKind.self, forKey: .sizeKind)
-        size = try c.decode(Double.self, forKey: .size)
-        // Plans saved before rounding was configurable; `Holding` fills in the market's old default.
-        rounding = try c.decodeIfPresent(Rounding.self, forKey: .rounding) ?? .exact
-        lotSize = try c.decodeIfPresent(Double.self, forKey: .lotSize) ?? 100
-        nonTradingDay = try c.decode(NonTradingDayRule.self, forKey: .nonTradingDay)
-        start = try c.decode(String.self, forKey: .start)
-        end = try c.decodeIfPresent(String.self, forKey: .end)
-        isPaused = try c.decode(Bool.self, forKey: .isPaused)
-        processedThrough = try c.decode(String.self, forKey: .processedThrough)
-    }
-
     /// First day on or after `start` that falls on `weekday`.
     public var firstDay: String {
         var k = start
@@ -140,15 +119,15 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
             guard i < bars.count else { break }
             let bar = bars[i]
             if bar.date == day || nonTradingDay == .nextTradingDay {
-                if let lot = lot(at: bar) { lots.append(lot) }
+                if let lot = lot(at: bar, scheduled: day) { lots.append(lot) }
             }
             cursor = day
         }
         return (lots, cursor)
     }
 
-    private func lot(at bar: DailyBar) -> Lot? {
-        guard bar.close > 0, size > 0, let day = DayKey.date(bar.date) else { return nil }
+    private func lot(at bar: DailyBar, scheduled day: String) -> Lot? {
+        guard bar.close > 0, size > 0 else { return nil }
         let cost: Double
         if sizeKind == .quantity {
             cost = size * bar.close
@@ -161,9 +140,13 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
             guard whole > 0 else { return nil }
             cost = whole * lotSize * bar.close
         }
-        // Dated at the 15:00 close, China time.
-        return Lot(date: day.addingTimeInterval(15 * 3600), price: bar.close, cost: cost, planID: id)
+        return Lot(id: lotID(for: day), day: bar.date, price: bar.close, cost: cost, planID: id)
     }
+
+    /// The id of the purchase scheduled on `day`: a UUIDv5 (RFC 4122) with the plan's id as namespace and the
+    /// day key as name. Every device computes the same id, so purchases synced from two devices merge instead of
+    /// doubling. Keyed by the scheduled day, not the bar's: with `nextTradingDay` two days can share a bar.
+    public func lotID(for day: String) -> UUID { UUID.v5(namespace: id, name: day) }
 }
 
 /// Fills in due purchases for every active plan, using cached / fetched daily bars.
@@ -182,5 +165,17 @@ public enum DCARunner {
                                    from: plan.processedThrough, to: cursor)
             }
         }
+    }
+}
+
+extension UUID {
+    /// Name-based UUID, version 5 (SHA-1), per RFC 4122 §4.3.
+    static func v5(namespace: UUID, name: String) -> UUID {
+        let ns = withUnsafeBytes(of: namespace.uuid) { Array($0) }
+        var bytes = Array(Insecure.SHA1.hash(data: ns + Array(name.utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 }

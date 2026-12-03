@@ -66,7 +66,7 @@ public enum DailyPnL {
             let dates = series.map(\.date)
             var summary = Summary()
             for lot in h.lots where lot.quantity > 0 {
-                let purchaseDay = DayKey.key(lot.date)
+                let purchaseDay = lot.day
                 guard let first = dates.firstIndex(where: { $0 >= purchaseDay }) else { continue }
                 var seenInRange = false
                 var lastBucket: String?
