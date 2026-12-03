@@ -17,6 +17,7 @@ the whole portfolio. Your data stays on your Mac in a single JSON file: there's 
 ## Features
 
 - **Record buys**: enter the cost per unit and the amount spent (CNY). Units are calculated for you. You can edit or delete a buy later.
+- **Regular investments (定投)**: buy every week or every other week on a chosen weekday, by a fixed amount or a fixed number of units. Due buys are added automatically at that day's close (or NAV). On holidays the plan buys on the next trading day or skips that period, as you choose. A start date in the past fills in the buys since then.
 - **Live prices** from `qt.gtimg.cn`:
   - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
   - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
@@ -52,6 +53,8 @@ To install it, drag `build/Assetracker.app` into `/Applications`.
 | Refresh prices | ⌘R. Prices also refresh on launch and whenever holdings change |
 | Show / hide the details panel | ⌥⌘I, or select a holding |
 | Edit a buy | Double-click it in the details panel, or right-click → **Edit…** |
+| Add a regular investment | **Regular…** above a holding's buys, or ⋯ → **Add Regular Investment…** |
+| Edit / pause / delete a plan | Double-click it, or right-click it in **Regular investments** |
 | Previous / next month (Calendar) | ⌘← / ⌘→ |
 | Sort | Click a column header |
 | Show more columns | Right-click the table header |

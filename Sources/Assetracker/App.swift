@@ -34,7 +34,12 @@ struct AssetrackerApp: App {
         .defaultSize(width: 1440, height: 720)
         .commands {
             CommandGroup(after: .toolbar) {
-                Button("Refresh Prices") { Task { await quotes.refresh(store) } }
+                Button("Refresh Prices") {
+                    Task {
+                        await quotes.refresh(store)
+                        await PlanRunner.run(store: store, history: history)
+                    }
+                }
                     .keyboardShortcut("r")
             }
         }

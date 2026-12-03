@@ -1,0 +1,123 @@
+import Testing
+import Foundation
+@testable import AssetrackerCore
+
+/// Weekday bars (Mon–Fri) from `from` through `to`, close = 10, minus `closed` days.
+private func bars(_ from: String, _ to: String, closed: Set<String> = [], close: Double = 10) -> [DailyBar] {
+    DayKey.range(from, to).compactMap { k in
+        let wd = DayKey.calendar.component(.weekday, from: DayKey.date(k)!)
+        guard (2...6).contains(wd), !closed.contains(k) else { return nil }
+        return DailyBar(date: k, close: close, changePercent: nil)
+    }
+}
+
+private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } }
+
+@Suite struct RegularInvestmentTests {
+    // 2026-11-06, 13, 20, 27 and 12-04 are Fridays.
+
+    @Test func weeklySchedule() {
+        let p = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-03")
+        #expect(p.firstDay == "2026-11-06")
+        #expect(p.processedThrough == "2026-11-02")
+        #expect(p.scheduledDays(after: p.processedThrough, through: "2026-11-30")
+                == ["2026-11-06", "2026-11-13", "2026-11-20", "2026-11-27"])
+        #expect(p.scheduledDays(after: "2026-11-13", through: "2026-11-27") == ["2026-11-20", "2026-11-27"])
+    }
+
+    @Test func biweeklyScheduleAnchorsOnFirstDay() {
+        let p = InvestmentPlan(weekday: 6, everyWeeks: 2, size: 500, start: "2026-11-06")
+        #expect(p.scheduledDays(after: "2026-11-05", through: "2026-12-31")
+                == ["2026-11-06", "2026-11-20", "2026-12-04", "2026-12-18"])
+        // Jumping ahead keeps the same two-week rhythm.
+        #expect(p.scheduledDays(after: "2026-11-21", through: "2026-12-10") == ["2026-12-04"])
+    }
+
+    @Test func endDateIsInclusive() {
+        var p = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01", end: "2026-11-20")
+        #expect(p.scheduledDays(after: p.processedThrough, through: "2026-12-31").last == "2026-11-20")
+        #expect(!p.isFinished)
+        p.processedThrough = "2026-11-20"
+        #expect(p.nextDay == nil && p.isFinished)
+    }
+
+    @Test func buysAtCloseByAmountAndUnits() {
+        let b = bars("2026-11-02", "2026-11-30", close: 2.5)
+        let byAmount = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)
+        #expect(days(byAmount.lots) == ["2026-11-06", "2026-11-13", "2026-11-20", "2026-11-27"])
+        #expect(byAmount.lots.allSatisfy { $0.amount == 500 && $0.costPerUnit == 2.5 && $0.shares == 200 })
+        #expect(byAmount.processedThrough == "2026-11-27")
+
+        let plan = InvestmentPlan(weekday: 6, sizeKind: .units, size: 100, start: "2026-11-01")
+        let byUnits = plan.run(bars: b)
+        #expect(byUnits.lots.allSatisfy { $0.amount == 250 && abs($0.shares - 100) < 1e-9 && $0.planID == plan.id })
+    }
+
+    @Test func holidayBuysNextTradingDayOrSkips() {
+        let b = bars("2026-11-02", "2026-11-30", closed: ["2026-11-13", "2026-11-16"])
+        let next = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)
+        #expect(days(next.lots) == ["2026-11-06", "2026-11-17", "2026-11-20", "2026-11-27"])
+
+        let skip = InvestmentPlan(weekday: 6, size: 500, nonTradingDay: .skip, start: "2026-11-01").run(bars: b)
+        #expect(days(skip.lots) == ["2026-11-06", "2026-11-20", "2026-11-27"])
+        #expect(skip.processedThrough == "2026-11-27")
+    }
+
+    @Test func pendingDayWaitsForItsBar() {
+        // Bars stop on Thursday 11-26 (e.g. today is Friday 11-27, or a fund NAV isn't out yet).
+        let p = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01")
+        let r = p.run(bars: bars("2026-11-02", "2026-11-26"))
+        #expect(days(r.lots) == ["2026-11-06", "2026-11-13", "2026-11-20"])
+        #expect(r.processedThrough == "2026-11-20")
+
+        // A holiday Friday with no later bar yet also waits, rather than being skipped.
+        let skip = InvestmentPlan(weekday: 6, size: 500, nonTradingDay: .skip, start: "2026-11-01")
+        let r2 = skip.run(bars: bars("2026-11-02", "2026-11-13", closed: ["2026-11-13"]))
+        #expect(r2.processedThrough == "2026-11-06")
+        #expect(skip.run(bars: []).lots.isEmpty)
+    }
+
+    @MainActor @Test func storeAppliesRunOnceAndKeepsDeletions() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "plan-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = PortfolioStore(fileURL: url)
+        let hid = store.addHolding(code: "510300", market: .sh, lot: Lot(costPerUnit: 4, amount: 1000))
+        let plan = InvestmentPlan(weekday: 6, size: 500, start: "2026-11-01")
+        store.addPlan(plan, to: hid)
+
+        let b = bars("2026-11-02", "2026-11-20")
+        let r = plan.run(bars: b)
+        store.applyPlanRun(holdingID: hid, planID: plan.id, lots: r.lots, from: plan.processedThrough, to: r.processedThrough)
+        // A second, stale run (same starting point) is ignored.
+        store.applyPlanRun(holdingID: hid, planID: plan.id, lots: r.lots, from: plan.processedThrough, to: r.processedThrough)
+        #expect(store.holdings[0].lots.count == 4)
+
+        // Deleting a generated buy sticks: the next run starts after the handled days.
+        let deleted = store.holdings[0].lots.first { $0.planID == plan.id }!
+        store.removeLot(deleted.id, from: hid)
+        let current = store.holdings[0].plans[0]
+        let r2 = current.run(bars: bars("2026-11-02", "2026-11-27"))
+        #expect(days(r2.lots) == ["2026-11-27"])
+
+        // Editing keeps progress; deleting the plan can keep its buys as manual ones.
+        var edited = current
+        edited.size = 800
+        edited.processedThrough = "2000-01-01"
+        store.updatePlan(edited, in: hid)
+        #expect(store.holdings[0].plans[0].processedThrough == "2026-11-20")
+        #expect(store.holdings[0].plans[0].size == 800)
+        store.removePlan(plan.id, from: hid, deleteLots: false)
+        #expect(store.holdings[0].plans.isEmpty && store.holdings[0].lots.count == 3)
+        #expect(store.holdings[0].lots.allSatisfy { $0.planID == nil })
+
+        // Round-trips through disk.
+        let reloaded = PortfolioStore(fileURL: url)
+        #expect(reloaded.holdings == store.holdings)
+    }
+
+    @Test func decodesPortfolioFromBeforePlans() throws {
+        let json = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","code":"600519","market":"sh","name":"","lots":[{"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","date":786000000,"costPerUnit":10,"amount":1000}]}]"#
+        let h = try JSONDecoder().decode([Holding].self, from: Data(json.utf8))
+        #expect(h[0].plans.isEmpty && h[0].lots[0].planID == nil)
+    }
+}

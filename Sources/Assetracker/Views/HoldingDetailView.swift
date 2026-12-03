@@ -10,6 +10,8 @@ struct HoldingDetailView: View {
     let totalValue: Double
     let onAddLot: () -> Void
     let onEditLot: (Lot) -> Void
+    let onAddPlan: () -> Void
+    let onEditPlan: (InvestmentPlan) -> Void
     let onCopyCode: () -> Void
     let onDelete: () -> Void
 
@@ -17,6 +19,7 @@ struct HoldingDetailView: View {
     @StateObject private var local = LocalState()
     private final class LocalState: ObservableObject {
         @Published var pendingDelete: Lot?
+        @Published var pendingPlanDelete: InvestmentPlan?
     }
 
     private var holding: Holding { row.holding }
@@ -27,6 +30,7 @@ struct HoldingDetailView: View {
                 header
                 stats
                 chart
+                if !holding.plans.isEmpty { plans }
                 buys
             }
             .padding(16)
@@ -40,6 +44,19 @@ struct HoldingDetailView: View {
             Button("Delete", role: .destructive) { store.removeLot(lot.id, from: holding.id) }
         } message: { lot in
             Text("\(Fmt.date(lot.date)) · \(Fmt.money(lot.amount)). This can't be undone.")
+        }
+        .confirmationDialog(
+            "Delete this regular investment?",
+            isPresented: Binding(get: { local.pendingPlanDelete != nil }, set: { if !$0 { local.pendingPlanDelete = nil } }),
+            presenting: local.pendingPlanDelete
+        ) { plan in
+            Button("Delete Plan, Keep Its Buys") { store.removePlan(plan.id, from: holding.id, deleteLots: false) }
+            Button("Delete Plan and Its Buys", role: .destructive) {
+                store.removePlan(plan.id, from: holding.id, deleteLots: true)
+            }
+        } message: { plan in
+            let n = holding.lots.filter { $0.planID == plan.id }.count
+            Text("\(plan.summary). It has added \(n) buy\(n == 1 ? "" : "s"). Kept buys stay as regular buys.")
         }
     }
 
@@ -70,6 +87,7 @@ struct HoldingDetailView: View {
             }
             Menu {
                 Button("Add Buy…", systemImage: "plus", action: onAddLot)
+                Button("Add Regular Investment…", systemImage: "repeat", action: onAddPlan)
                 Button("Copy Code", systemImage: "doc.on.doc", action: onCopyCode)
                 Divider()
                 Button("Delete Holding…", systemImage: "trash", role: .destructive, action: onDelete)
@@ -146,6 +164,10 @@ struct HoldingDetailView: View {
             HStack {
                 SectionTitle("Buys (\(lots.count))")
                 Spacer()
+                Button(action: onAddPlan) { Label("Regular…", systemImage: "repeat") }
+                    .controlSize(.small)
+                    .help("Add a regular investment (定投): buys added automatically every week or every other week")
+                    .accessibilityIdentifier("addPlan")
                 Button(action: onAddLot) { Label("Add Buy", systemImage: "plus") }
                     .controlSize(.small)
                     .help("Add a buy (records another purchase of this holding)")
@@ -160,6 +182,34 @@ struct HoldingDetailView: View {
 }
 
 extension HoldingDetailView {
+    private var plans: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle("Regular investments")
+            VStack(spacing: 0) {
+                ForEach(holding.plans) { plan in
+                    PlanRow(plan: plan, buys: holding.lots.filter { $0.planID == plan.id }.count,
+                            onEdit: { onEditPlan(plan) })
+                        .contextMenu { planActions(plan) }
+                    if plan.id != holding.plans.last?.id { Divider().padding(.leading, 44) }
+                }
+            }
+            .padding(.vertical, 4)
+            .background(.quinary, in: .rect(cornerRadius: 12))
+        }
+    }
+
+    @ViewBuilder private func planActions(_ plan: InvestmentPlan) -> some View {
+        Button("Edit…", systemImage: "pencil") { onEditPlan(plan) }
+        if !plan.isFinished {
+            Button(plan.isPaused ? "Resume" : "Pause", systemImage: plan.isPaused ? "play" : "pause") {
+                var p = plan
+                p.isPaused.toggle()
+                store.updatePlan(p, in: holding.id)
+            }
+        }
+        Button("Delete…", systemImage: "trash", role: .destructive) { local.pendingPlanDelete = plan }
+    }
+
     private func lotActions(_ lot: Lot) -> some View {
         Group {
             Button("Edit…", systemImage: "pencil") { onEditLot(lot) }
@@ -170,7 +220,8 @@ extension HoldingDetailView {
     private func lotList(_ lots: [Lot]) -> some View {
         VStack(spacing: 0) {
             ForEach(lots) { lot in
-                LotRow(lot: lot, price: row.pnl.price, digits: row.priceDigits,
+                LotRow(lot: lot, plan: lot.planID.flatMap { id in holding.plans.first { $0.id == id } },
+                       price: row.pnl.price, digits: row.priceDigits,
                        onEdit: { onEditLot(lot) })
                     .contextMenu { lotActions(lot) }
                 if lot.id != lots.last?.id { Divider().padding(.leading, 70) }
@@ -215,6 +266,8 @@ private struct Stat: View {
 /// One buy: date badge · amount with "units @ cost" · value now · P&L pill.
 private struct LotRow: View {
     let lot: Lot
+    /// The plan that added this buy, if it still exists.
+    let plan: InvestmentPlan?
     /// Latest price, for this buy's own P&L.
     let price: Double?
     let digits: Int
@@ -227,7 +280,15 @@ private struct LotRow: View {
         HStack(spacing: 14) {
             DateBadge(date: lot.date)
             VStack(alignment: .leading, spacing: 3) {
-                Text(Fmt.money(lot.amount)).font(.body.weight(.semibold))
+                HStack(spacing: 5) {
+                    Text(Fmt.money(lot.amount)).font(.body.weight(.semibold))
+                    if lot.planID != nil {
+                        Image(systemName: "repeat")
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                            .help(plan.map { "Added by regular investment: \($0.summary)" } ?? "Added by a regular investment")
+                            .accessibilityLabel("Regular investment")
+                    }
+                }
                 Text("\(Fmt.num(lot.shares)) units @ \(Fmt.num(lot.costPerUnit, digits: digits))")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -317,5 +378,63 @@ private struct PnLPill: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background((tint ?? .gray).opacity(0.12), in: .rect(cornerRadius: 8))
+    }
+}
+
+/// One regular investment plan: icon · schedule and size · next buy / status.
+private struct PlanRow: View {
+    let plan: InvestmentPlan
+    /// Buys this plan has added so far.
+    let buys: Int
+    let onEdit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "repeat")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(plan.isPaused || plan.isFinished ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(plan.summary).font(.body.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            status
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .contentShape(.rect)
+        .onTapGesture(count: 2, perform: onEdit)
+        .help("Double-click to edit, or right-click for more")
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("planRow")
+    }
+
+    private var detail: String {
+        var parts = ["Since \(Fmt.format(plan.start, .dateTime.year().month(.abbreviated).day()))"]
+        if let end = plan.end { parts.append("until \(Fmt.format(end, .dateTime.year().month(.abbreviated).day()))") }
+        parts.append("\(buys) buy\(buys == 1 ? "" : "s")")
+        if plan.nonTradingDay == .skip { parts.append("skips holidays") }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var status: some View {
+        if plan.isFinished {
+            Text("Ended").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(.quaternary, in: Capsule())
+        } else if plan.isPaused {
+            Text("Paused").font(.caption.weight(.medium)).foregroundStyle(.orange)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(.orange.opacity(0.12), in: Capsule())
+        } else if let next = plan.nextDay {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("Next").font(.caption).foregroundStyle(.secondary)
+                Text(Fmt.dayTitle(next)).font(.callout)
+            }
+        }
     }
 }

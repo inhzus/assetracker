@@ -32,12 +32,15 @@ public struct Lot: Codable, Identifiable, Hashable, Sendable {
     public var costPerUnit: Double
     /// Total money invested in this buy (CNY).
     public var amount: Double
+    /// The regular investment plan that generated this buy; nil for buys entered by hand.
+    public var planID: UUID?
 
-    public init(id: UUID = UUID(), date: Date = .now, costPerUnit: Double, amount: Double) {
+    public init(id: UUID = UUID(), date: Date = .now, costPerUnit: Double, amount: Double, planID: UUID? = nil) {
         self.id = id
         self.date = date
         self.costPerUnit = costPerUnit
         self.amount = amount
+        self.planID = planID
     }
 
     public var shares: Double { costPerUnit > 0 ? amount / costPerUnit : 0 }
@@ -49,13 +52,30 @@ public struct Holding: Codable, Identifiable, Hashable, Sendable {
     public var market: Market
     public var name: String
     public var lots: [Lot]
+    /// Regular investment (定投) plans that add buys on a schedule.
+    public var plans: [InvestmentPlan]
 
-    public init(id: UUID = UUID(), code: String, market: Market, name: String = "", lots: [Lot] = []) {
+    public init(id: UUID = UUID(), code: String, market: Market, name: String = "", lots: [Lot] = [],
+                plans: [InvestmentPlan] = []) {
         self.id = id
         self.code = code
         self.market = market
         self.name = name
         self.lots = lots
+        self.plans = plans
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, code, market, name, lots, plans }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        code = try c.decode(String.self, forKey: .code)
+        market = try c.decode(Market.self, forKey: .market)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        lots = try c.decodeIfPresent([Lot].self, forKey: .lots) ?? []
+        // Portfolios saved before plans existed have no `plans` key.
+        plans = try c.decodeIfPresent([InvestmentPlan].self, forKey: .plans) ?? []
     }
 
     /// Symbol used by the gtimg API, e.g. `sh600519`, `jj110022`.

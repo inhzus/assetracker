@@ -22,6 +22,7 @@ Sources/
     MarketCache.swift     #   SQLite cache for quotes and daily bars
     PnL.swift             #   per-holding and total P&L math
     PortfolioStore.swift  #   JSON persistence (@Observable, @MainActor)
+    RegularInvestment.swift # 定投 plans: schedule, turning due days into lots, PlanRunner
     Quote.swift           #   gtimg quote parsing + fetching, QuoteBook (5-min per-symbol throttle)
     SQLite.swift          #   thin wrapper over the SDK's SQLite3 module
   Assetracker/            # SwiftUI app (executable target)

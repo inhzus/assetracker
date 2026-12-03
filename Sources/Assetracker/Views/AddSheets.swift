@@ -210,3 +210,136 @@ struct LotSheet: View {
         }
     }
 }
+
+// MARK: - Regular investment plans
+
+extension InvestmentPlan {
+    /// "Fri" for the plan's weekday.
+    var weekdayName: String { Self.weekdayNames[(weekday - 1 + 7) % 7] }
+    static var weekdayNames: [String] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = Fmt.locale
+        return cal.shortStandaloneWeekdaySymbols  // Sunday first
+    }
+
+    var frequencyText: String { everyWeeks == 2 ? "Every other \(weekdayName)" : "Every \(weekdayName)" }
+    var sizeText: String { sizeKind == .amount ? Fmt.money(size) : "\(Fmt.num(size)) units" }
+    /// "Every other Fri · ¥500"
+    var summary: String { "\(frequencyText) · \(sizeText)" }
+}
+
+final class PlanForm: ObservableObject {
+    @Published var weekday = 6
+    @Published var everyWeeks = 1
+    @Published var sizeKind: InvestmentPlan.SizeKind = .amount
+    @Published var size = ""
+    @Published var nonTradingDay: InvestmentPlan.NonTradingDayRule = .nextTradingDay
+    @Published var start = Date.now
+    @Published var hasEnd = false
+    @Published var end = Date.now
+    /// Kept when editing so progress and buys stay attached to the same plan.
+    let original: InvestmentPlan?
+
+    init(plan: InvestmentPlan? = nil) {
+        original = plan
+        guard let plan else { return }
+        weekday = plan.weekday
+        everyWeeks = plan.everyWeeks
+        sizeKind = plan.sizeKind
+        size = Fmt.plain(plan.size)
+        nonTradingDay = plan.nonTradingDay
+        start = DayKey.date(plan.start) ?? .now
+        if let e = plan.end.flatMap(DayKey.date) { hasEnd = true; end = e }
+    }
+
+    var sizeValue: Double? { Fmt.parse(size).flatMap { $0 > 0 ? $0 : nil } }
+
+    var plan: InvestmentPlan? {
+        guard let s = sizeValue else { return nil }
+        let startKey = original?.start ?? DayKey.key(start)
+        let endKey = hasEnd ? DayKey.key(end) : nil
+        if let endKey, endKey < startKey { return nil }
+        return InvestmentPlan(id: original?.id ?? UUID(), weekday: weekday, everyWeeks: everyWeeks,
+                              sizeKind: sizeKind, size: s, nonTradingDay: nonTradingDay, start: startKey,
+                              end: endKey, isPaused: original?.isPaused ?? false,
+                              processedThrough: original?.processedThrough)
+    }
+}
+
+/// Adds or edits a regular investment plan.
+struct PlanSheet: View {
+    let title: String
+    let isFund: Bool
+    let onSave: (InvestmentPlan) -> Void
+    @StateObject private var form: PlanForm
+
+    init(title: String, isFund: Bool, initial: InvestmentPlan? = nil, onSave: @escaping (InvestmentPlan) -> Void) {
+        self.title = title
+        self.isFund = isFund
+        self.onSave = onSave
+        _form = StateObject(wrappedValue: PlanForm(plan: initial))
+    }
+
+    var body: some View {
+        SheetScaffold(title: title, confirm: form.original == nil ? "Add" : "Save",
+                      canSave: form.plan != nil, saveID: "savePlan") {
+            if let plan = form.plan { onSave(plan) }
+        } fields: {
+            Section {
+                Picker("Repeat", selection: $form.everyWeeks) {
+                    Text("Weekly").tag(1)
+                    Text("Every 2 weeks").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("planFrequency")
+                Picker("On", selection: $form.weekday) {
+                    // Monday first, like the calendar.
+                    ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { d in
+                        Text(Calendar(identifier: .gregorian).weekdaySymbols[d - 1]).tag(d)
+                    }
+                }
+                .accessibilityIdentifier("planWeekday")
+                Picker("Buy by", selection: $form.sizeKind) {
+                    Text("Amount (¥)").tag(InvestmentPlan.SizeKind.amount)
+                    Text("Units").tag(InvestmentPlan.SizeKind.units)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("planSizeKind")
+                TextField(form.sizeKind == .amount ? "Amount per buy (¥)" : "Units per buy", text: $form.size,
+                          prompt: Text(form.sizeKind == .amount ? "e.g. 500" : (isFund ? "e.g. 200" : "e.g. 100")))
+                    .accessibilityIdentifier("planSizeField")
+                Picker("If not a trading day", selection: $form.nonTradingDay) {
+                    Text("Buy next trading day").tag(InvestmentPlan.NonTradingDayRule.nextTradingDay)
+                    Text("Skip that period").tag(InvestmentPlan.NonTradingDayRule.skip)
+                }
+                .accessibilityIdentifier("planNonTradingDay")
+            }
+            Section {
+                DatePicker("Start", selection: $form.start, displayedComponents: .date)
+                    .disabled(form.original != nil)
+                    .help(form.original != nil ? "The start date can't be changed once a plan exists"
+                                                 : "A past date fills in the buys since then")
+                    .accessibilityIdentifier("planStart")
+                Toggle("End date", isOn: $form.hasEnd)
+                    .accessibilityIdentifier("planHasEnd")
+                if form.hasEnd {
+                    DatePicker("End", selection: $form.end, displayedComponents: .date)
+                        .accessibilityIdentifier("planEnd")
+                }
+            } footer: {
+                Text(footer).font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .environment(\.locale, Fmt.locale)
+        .environment(\.timeZone, DayKey.calendar.timeZone)
+    }
+
+    private var footer: String {
+        guard let plan = form.plan else {
+            return form.hasEnd && form.sizeValue != nil ? "The end date is before the start." : "Buys use each day's closing price\(isFund ? " (NAV)" : "")."
+        }
+        let next = plan.nextDay.map { "next \(Fmt.dayTitle($0))" } ?? "no more buys"
+        return "\(plan.summary) · \(next). Buys are added once the day's close\(isFund ? " (NAV)" : "") is out."
+    }
+}
