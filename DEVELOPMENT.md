@@ -1,6 +1,6 @@
 # Development
 
-How to build, test and work on Assetracker. For user-facing docs, see [README.md](README.md).
+How to build, test and work on Assetracker. For user-facing docs, see [README.md](README.md) and the [User Guide](docs/USER_GUIDE.md).
 
 ## Prerequisites
 
@@ -37,6 +37,8 @@ scripts/
   test.sh                 # test runner (see below)
 assets/
   AppIcon.svg             # app icon source
+docs/
+  USER_GUIDE.md           # detailed user docs (README is the short landing page)
 packaging/homebrew/
   assetracker.rb          # Homebrew cask template, pushed to inhzus/homebrew-tap on release
 .github/workflows/        # ci.yml (test + bundle on push/PR), release.yml (tag → release + cask)
@@ -51,6 +53,15 @@ swift build                 # debug build
 swift run Assetracker       # run the bare executable (no .app bundle, no icon)
 ./scripts/bundle.sh         # release build wrapped as build/Assetracker.app
 open build/Assetracker.app
+```
+
+To build from source and install:
+
+```sh
+git clone https://github.com/inhzus/assetracker.git
+cd assetracker
+./scripts/bundle.sh
+cp -R build/Assetracker.app /Applications/
 ```
 
 `bundle.sh`:
