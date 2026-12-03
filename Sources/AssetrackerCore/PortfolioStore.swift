@@ -7,6 +7,17 @@ public final class PortfolioStore {
     public private(set) var holdings: [Holding] = []
     public var lastError: String?
     private let fileURL: URL
+    /// False while the file on disk couldn't be read; saving then would overwrite it with an empty portfolio.
+    private var canSave = true
+
+    /// Version written to and required in `portfolio.json`. See docs/PORTFOLIO_FORMAT.md.
+    public nonisolated static let formatVersion = 2
+
+    private struct PortfolioFile: Codable {
+        var version: Int
+        var holdings: [Holding]
+    }
+    private struct VersionProbe: Decodable { var version: Int? }
 
     public init(fileURL: URL = PortfolioStore.defaultURL) {
         self.fileURL = fileURL
@@ -29,16 +40,25 @@ public final class PortfolioStore {
     public func load() {
         guard let data = try? Data(contentsOf: fileURL) else { return }
         do {
-            holdings = try Self.decoder.decode([Holding].self, from: data)
+            let version = (try? Self.decoder.decode(VersionProbe.self, from: data))?.version
+            guard version == Self.formatVersion else {
+                canSave = false
+                lastError = "Failed to load portfolio: unsupported format version \(version.map(String.init) ?? "none")"
+                return
+            }
+            holdings = try Self.decoder.decode(PortfolioFile.self, from: data).holdings
+            canSave = true
         } catch {
+            canSave = false
             lastError = "Failed to load portfolio: \(error.localizedDescription)"
         }
     }
 
     private func save() {
+        guard canSave else { return }
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Self.encoder.encode(holdings).write(to: fileURL, options: .atomic)
+            try Self.encoder.encode(PortfolioFile(version: Self.formatVersion, holdings: holdings)).write(to: fileURL, options: .atomic)
         } catch {
             lastError = "Failed to save portfolio: \(error.localizedDescription)"
         }

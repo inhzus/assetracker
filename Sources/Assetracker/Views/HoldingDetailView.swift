@@ -43,7 +43,7 @@ struct HoldingDetailView: View {
         ) { lot in
             Button("Delete", role: .destructive) { store.removeLot(lot.id, from: holding.id) }
         } message: { lot in
-            Text("\(Fmt.date(lot.date)) · \(Fmt.money(lot.cost)). This can't be undone.")
+            Text("\(Fmt.day(lot.day)) · \(Fmt.money(lot.cost)). This can't be undone.")
         }
         .confirmationDialog(
             "Delete this DCA plan?",
@@ -163,7 +163,7 @@ struct HoldingDetailView: View {
     }
 
     private var purchases: some View {
-        let lots = holding.lots.sorted { $0.date > $1.date }
+        let lots = holding.lots.sorted { $0.day > $1.day }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 SectionTitle("Purchases (\(lots.count))")
@@ -300,7 +300,7 @@ private struct LotRow: View {
     var body: some View {
         let pnl = price.map { lot.quantity * $0 - lot.cost }
         HStack(spacing: 14) {
-            DateBadge(date: lot.date)
+            DateBadge(date: DayKey.date(lot.day) ?? .now)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(Fmt.money(lot.cost)).font(.body.weight(.semibold))
