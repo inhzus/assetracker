@@ -38,7 +38,6 @@ final class UIState: ObservableObject {
     @Published var addLotFor: HoldingRef?
     @Published var editingLot: LotEdit?
     @Published var pendingDelete: Holding.ID?
-    @Published var search = ""
     @Published var dismissedError: String?
     @Published var sortOrder = [KeyPathComparator(\HoldingRow.valueKey, order: .reverse)]
     /// Only column visibility is persisted. Saved widths went stale when the window or details panel changed
@@ -93,7 +92,6 @@ struct ContentView: View {
         main(all)
             .navigationTitle("Assetracker")
             .navigationSubtitle(subtitle)
-            .searchable(text: $ui.search, prompt: "Name or code")
             .toolbar { toolbar }
             .environmentObject(ui)
             .sheet(isPresented: $ui.showAddHolding) {
@@ -158,10 +156,7 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent)
             }
         } else {
-            let q = ui.search.trimmingCharacters(in: .whitespaces)
-            let rows = all
-                .filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || $0.holding.symbol.localizedCaseInsensitiveContains(q) }
-                .sorted(using: ui.sortOrder)
+            let rows = all.sorted(using: ui.sortOrder)
             let total = PnL.total(all.map(\.pnl))
             VStack(spacing: 0) {
                 VStack(spacing: 10) {
@@ -182,9 +177,6 @@ struct ContentView: View {
                                         onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
                                         onCopyCode: copyCode,
                                         onDelete: { ui.pendingDelete = $0 })
-                            .overlay {
-                                if rows.isEmpty { ContentUnavailableView.search(text: q) }
-                            }
                             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
                             .layoutPriority(1)
                         if ui.showInspector {
