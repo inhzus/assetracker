@@ -35,6 +35,8 @@ final class UIState: ObservableObject {
         didSet { UserDefaults.standard.set(showInspector, forKey: Self.inspectorKey) }
     }
     @Published var showAddHolding = false
+    /// Details panel width when a divider drag began.
+    var dragStartWidth: Double?
     @Published var addLotFor: HoldingRef?
     @Published var editingLot: LotEdit?
     @Published var pendingDelete: Holding.ID?
@@ -74,6 +76,13 @@ struct ContentView: View {
     @Environment(PortfolioStore.self) private var store
     @Environment(QuoteBook.self) private var quotes
     @StateObject private var ui = UIState()
+    /// Details panel's share of the holdings area width.
+    @AppStorage("detailsFraction") private var detailsFraction = 0.62
+
+    /// Keeps the list at least 360pt and the details panel at least 460pt (the list gives way first).
+    private func clampedDetailsWidth(_ width: Double, total: Double) -> Double {
+        max(min(width, total - 360), min(460, total))
+    }
 
     private func holding(_ id: Holding.ID?) -> Holding? {
         id.flatMap { id in store.holdings.first { $0.id == id } }
@@ -171,21 +180,33 @@ struct ContentView: View {
                 case .holdings:
                     // Details panel lives inside the Holdings content (not a window inspector), so the
                     // toolbar never re-lays out when switching tabs.
-                    HSplitView {
-                        HoldingListView(rows: rows,
-                                        totalValue: total.marketValue,
-                                        onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
-                                        onCopyCode: copyCode,
-                                        onDelete: { ui.pendingDelete = $0 })
-                            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-                            .layoutPriority(1)
-                        if ui.showInspector {
-                            inspector(all)
-                                .frame(minWidth: 460, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+                    // Details panel lives inside the Holdings content (not a window inspector), so the
+                    // toolbar never re-lays out when switching tabs. HSplitView ignores ideal widths, so the split is
+                    // a plain HStack sized by a remembered fraction (default ~2/3, leaving the list room for its default columns) with a draggable divider.
+                    GeometryReader { geo in
+                        let w = geo.size.width
+                        let detailsWidth = clampedDetailsWidth(w * detailsFraction, total: w)
+                        HStack(spacing: 0) {
+                            HoldingListView(rows: rows,
+                                            totalValue: total.marketValue,
+                                            onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
+                                            onCopyCode: copyCode,
+                                            onDelete: { ui.pendingDelete = $0 })
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            if ui.showInspector {
+                                SplitDivider(
+                                    onChanged: { dx in
+                                        let start = ui.dragStartWidth ?? detailsWidth
+                                        ui.dragStartWidth = start
+                                        detailsFraction = clampedDetailsWidth(start - dx, total: w) / w
+                                    },
+                                    onEnded: { ui.dragStartWidth = nil })
+                                inspector(all)
+                                    .frame(width: detailsWidth)
+                                    .frame(maxHeight: .infinity)
+                            }
                         }
                     }
-                    // Without this the split shrinks to its ideal height and gets centred in the window.
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .calendar:
                     MonthPnLView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -241,6 +262,26 @@ struct ContentView: View {
                 .help("Show or hide the details panel (⌥⌘I)")
                 .disabled(ui.mode != .holdings)
         }
+    }
+}
+
+/// Thin vertical divider between the holdings list and details panel; drag to resize.
+private struct SplitDivider: View {
+    let onChanged: (Double) -> Void
+    let onEnded: () -> Void
+    var body: some View {
+        // A 7pt grab strip with a 1pt line in the middle.
+        Color.clear
+            .frame(width: 7)
+            .frame(maxHeight: .infinity)
+            .overlay { Divider() }
+            .contentShape(.rect)
+            .onHover { inside in
+                if inside { NSCursor.columnResize.push() } else { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { onChanged($0.translation.width) }
+                .onEnded { _ in onEnded() })
     }
 }
 

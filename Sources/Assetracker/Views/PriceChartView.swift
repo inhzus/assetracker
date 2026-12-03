@@ -109,7 +109,7 @@ struct PriceChartView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 240)
+        .frame(maxWidth: .infinity, minHeight: 300)
         .task(id: "\(holding.symbol)|\(startKey ?? "")") {
             if local.symbol != holding.symbol {
                 local.bars = []

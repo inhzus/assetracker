@@ -85,21 +85,32 @@ struct HoldingDetailView: View {
 
     private var stats: some View {
         let p = row.pnl
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 16) {
-                Stat(title: "P&L", value: Fmt.signed(p.pnl), detail: Fmt.percent(p.pnlPercent),
-                     color: Fmt.color(p.pnl), prominent: true)
-                    .accessibilityIdentifier("holdingPnL")
-                Stat(title: "Today", value: Fmt.signed(p.dayChange), detail: Fmt.percent(row.quote?.changePercent),
-                     color: Fmt.color(p.dayChange), prominent: true)
-                Stat(title: "Market value", value: Fmt.money(p.marketValue), prominent: true)
+        let pnl = Stat(title: "P&L", value: Fmt.signed(p.pnl), detail: Fmt.percent(p.pnlPercent),
+                       color: Fmt.color(p.pnl), prominent: true)
+            .accessibilityIdentifier("holdingPnL")
+        let today = Stat(title: "Today", value: Fmt.signed(p.dayChange), detail: Fmt.percent(row.quote?.changePercent),
+                         color: Fmt.color(p.dayChange), prominent: true)
+        let value = Stat(title: "Market value", value: Fmt.money(p.marketValue), prominent: true)
+        let invested = Stat(title: "Invested", value: Fmt.money(p.invested))
+        let weight = Stat(title: "Weight", value: totalValue > 0 ? p.marketValue.map { Fmt.share($0 / totalValue) } ?? "—" : "—")
+        let units = Stat(title: "Units", value: Fmt.num(p.shares))
+        let avg = Stat(title: "Avg cost", value: Fmt.num(p.avgCost, digits: row.priceDigits))
+        return ViewThatFits(in: .horizontal) {
+            // Wide: prominent numbers on the left, the secondary ones as a 2×2 grid on the right.
+            HStack(alignment: .center, spacing: 16) {
+                HStack(alignment: .top, spacing: 16) { pnl; today; value }
+                    .frame(minWidth: 480)
+                Divider()
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    GridRow { invested; weight }
+                    GridRow { units; avg }
+                }
+                .frame(minWidth: 260)
             }
-            Divider()
-            HStack(alignment: .top, spacing: 12) {
-                Stat(title: "Invested", value: Fmt.money(p.invested))
-                Stat(title: "Weight", value: totalValue > 0 ? p.marketValue.map { Fmt.share($0 / totalValue) } ?? "—" : "—")
-                Stat(title: "Units", value: Fmt.num(p.shares))
-                Stat(title: "Avg cost", value: Fmt.num(p.avgCost, digits: row.priceDigits))
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 16) { pnl; today; value }
+                Divider()
+                HStack(alignment: .top, spacing: 12) { invested; weight; units; avg }
             }
         }
         .padding(12)
@@ -140,11 +151,8 @@ struct HoldingDetailView: View {
                     .help("Add a buy (records another purchase of this holding)")
                     .accessibilityIdentifier("addLot")
             }
-            ViewThatFits(in: .horizontal) {
-                lotTable(lots)
-                lotList(lots)
-            }
-            .background(.quinary, in: .rect(cornerRadius: 12))
+            lotList(lots)
+                .background(.quinary, in: .rect(cornerRadius: 12))
             Text("Double-click a buy to edit it, or right-click for more.")
                 .font(.caption).foregroundStyle(.tertiary)
         }
@@ -159,60 +167,16 @@ extension HoldingDetailView {
         }
     }
 
-    /// One line per buy in aligned columns; used when the panel is wide enough.
-    private func lotTable(_ lots: [Lot]) -> some View {
-        let price = row.pnl.price, digits = row.priceDigits
-        return Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 0) {
-            GridRow {
-                Text("Date").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Units")
-                Text("Cost/unit")
-                Text("Amount")
-                Text("P&L")
-            }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 6)
-            Divider()
-            ForEach(lots) { lot in
-                let pnl = price.map { lot.shares * $0 - lot.amount }
-                GridRow {
-                    Text(Fmt.date(lot.date)).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(Fmt.num(lot.shares))
-                    Text(Fmt.num(lot.costPerUnit, digits: digits))
-                    Text(Fmt.money(lot.amount))
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text(Fmt.signed(pnl))
-                        Text(Fmt.percent(pnl.map { $0 / lot.amount })).font(.caption)
-                    }
-                    .foregroundStyle(Fmt.tint(pnl) ?? .secondary)
-                }
-                .padding(.vertical, 6)
-                .contentShape(.rect)
-                .onTapGesture(count: 2) { onEditLot(lot) }
-                .contextMenu { lotActions(lot) }
-                .help("Double-click to edit")
-                if lot.id != lots.last?.id { Divider() }
-            }
-        }
-        .monospacedDigit()
-        .lineLimit(1)
-        .padding(.horizontal, 12)
-    }
-
-    /// Two-line rows; fallback when the panel is dragged narrow.
     private func lotList(_ lots: [Lot]) -> some View {
         VStack(spacing: 0) {
             ForEach(lots) { lot in
-                LotRow(lot: lot, price: row.pnl.price, digits: row.priceDigits)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .contentShape(.rect)
-                    .onTapGesture(count: 2) { onEditLot(lot) }
+                LotRow(lot: lot, price: row.pnl.price, digits: row.priceDigits,
+                       onEdit: { onEditLot(lot) })
                     .contextMenu { lotActions(lot) }
-                if lot.id != lots.last?.id { Divider().padding(.leading, 12) }
+                if lot.id != lots.last?.id { Divider().padding(.leading, 70) }
             }
         }
+        .padding(.vertical, 4)
     }
 }
 
@@ -248,30 +212,109 @@ private struct Stat: View {
     }
 }
 
+/// One buy: date badge · amount with "units @ cost" · value now · P&L pill.
 private struct LotRow: View {
     let lot: Lot
     /// Latest price, for this buy's own P&L.
     let price: Double?
     let digits: Int
+    let onEdit: () -> Void
+    @StateObject private var hover = Hover()
+    private final class Hover: ObservableObject { @Published var on = false }
 
     var body: some View {
         let pnl = price.map { lot.shares * $0 - lot.amount }
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Fmt.date(lot.date))
+        HStack(spacing: 14) {
+            DateBadge(date: lot.date)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Fmt.money(lot.amount)).font(.body.weight(.semibold))
                 Text("\(Fmt.num(lot.shares)) units @ \(Fmt.num(lot.costPerUnit, digits: digits))")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(Fmt.money(lot.amount))
-                Text("\(Fmt.signed(pnl)) (\(Fmt.percent(pnl.map { $0 / lot.amount })))")
-                    .font(.caption)
-                    .foregroundStyle(Fmt.tint(pnl) ?? .secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    now(pnl)
+                    PnLPill(pnl: pnl, percent: pnl.map { $0 / lot.amount })
+                }
+                PnLPill(pnl: pnl, percent: pnl.map { $0 / lot.amount })
             }
-            .monospacedDigit()
         }
+        .monospacedDigit()
         .lineLimit(1)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(hover.on ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear),
+                    in: .rect(cornerRadius: 8))
+        .padding(.horizontal, 4)
+        .contentShape(.rect)
+        .onHover { hover.on = $0 }
+        .onTapGesture(count: 2, perform: onEdit)
         .help("Double-click to edit")
+    }
+
+    /// Current value of this buy, and the price move since it was bought.
+    private func now(_ pnl: Double?) -> some View {
+        let move = price.flatMap { p in lot.costPerUnit > 0 ? p / lot.costPerUnit - 1 : nil }
+        return VStack(alignment: .trailing, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("Now").font(.caption).foregroundStyle(.secondary)
+                Text(Fmt.money(price.map { lot.shares * $0 })).font(.callout)
+            }
+            HStack(spacing: 3) {
+                if let move, abs(move) > 1e-9 {
+                    Image(systemName: move > 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                        .font(.system(size: 7))
+                }
+                Text("price \(Fmt.percent(move))")
+            }
+            .font(.caption)
+            .foregroundStyle(Fmt.tint(move) ?? .secondary)
+        }
+        .frame(minWidth: 110, alignment: .trailing)
+        .help("Value now, and the price change since this buy")
+    }
+}
+
+/// Calendar-style tile: "DEC / 3 / 2025".
+private struct DateBadge: View {
+    let date: Date
+    var body: some View {
+        let s: (Date.FormatStyle) -> String = { f in
+            var f = f
+            f.locale = Fmt.locale
+            f.timeZone = DayKey.calendar.timeZone
+            return date.formatted(f)
+        }
+        VStack(spacing: 0) {
+            Text(s(.dateTime.month(.abbreviated)).uppercased())
+                .font(.caption2.weight(.semibold)).foregroundStyle(.red)
+            Text(s(.dateTime.day())).font(.title3.weight(.semibold))
+            Text(s(.dateTime.year())).font(.caption2).foregroundStyle(.tertiary)
+        }
+        .frame(width: 44)
+        .padding(.vertical, 4)
+        .background(.background.opacity(0.7), in: .rect(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Fmt.date(date))
+    }
+}
+
+/// Tinted rounded box with this buy's signed P&L over its percentage.
+private struct PnLPill: View {
+    let pnl: Double?
+    let percent: Double?
+    var body: some View {
+        let tint = Fmt.tint(pnl)
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(Fmt.signed(pnl)).font(.callout.weight(.semibold))
+            Text(Fmt.percent(percent)).font(.caption.weight(.medium))
+        }
+        .foregroundStyle(tint ?? .secondary)
+        .frame(minWidth: 96, alignment: .trailing)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background((tint ?? .gray).opacity(0.12), in: .rect(cornerRadius: 8))
     }
 }

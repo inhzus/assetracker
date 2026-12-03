@@ -46,7 +46,7 @@ struct HoldingListView: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .width(min: 130, ideal: 180)
+            .width(min: 96, ideal: 100)
             .customizationID("holding")
             .disabledCustomizationBehavior(.visibility)
 
@@ -55,7 +55,7 @@ struct HoldingListView: View {
                            bottom: Fmt.num(r.pnl.avgCost, digits: r.priceDigits))
                     .help("Latest price / your average cost per unit")
             }
-            .width(min: 64, ideal: 90)
+            .width(min: 58, ideal: 74)
             .customizationID("price")
             .alignment(.numeric)
 
@@ -65,7 +65,7 @@ struct HoldingListView: View {
                            bottomColor: Fmt.tint(r.quote?.changePercent) ?? .secondary)
                     .help("Today's change in value")
             }
-            .width(min: 72, ideal: 100)
+            .width(min: 56, ideal: 60)
             .customizationID("today")
             .alignment(.numeric)
 
@@ -73,7 +73,7 @@ struct HoldingListView: View {
                 StackedNum(top: Fmt.num(r.pnl.marketValue), bottom: Fmt.num(r.pnl.invested))
                     .help("Market value / invested")
             }
-            .width(min: 96, ideal: 130)
+            .width(min: 76, ideal: 84)
             .customizationID("value")
             .alignment(.numeric)
 
@@ -82,7 +82,7 @@ struct HoldingListView: View {
                            bottom: Fmt.percent(r.pnl.pnlPercent),
                            bottomColor: Fmt.tint(r.pnl.pnl) ?? .secondary)
             }
-            .width(min: 80, ideal: 110)
+            .width(min: 60, ideal: 64)
             .customizationID("pnl")
             .alignment(.numeric)
 
@@ -90,7 +90,7 @@ struct HoldingListView: View {
                 WeightCell(share: totalValue > 0 ? r.pnl.marketValue.map { $0 / totalValue } : nil)
                     .help("Share of portfolio market value")
             }
-            .width(min: 64, ideal: 90)
+            .width(min: 52, ideal: 56)
             .customizationID("weight")
             .alignment(.numeric)
 
