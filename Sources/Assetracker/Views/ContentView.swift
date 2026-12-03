@@ -38,17 +38,31 @@ final class UIState: ObservableObject {
     @Published var search = ""
     @Published var dismissedError: String?
     @Published var sortOrder = [KeyPathComparator(\HoldingRow.valueKey, order: .reverse)]
+    /// Only column visibility is persisted. Saved widths went stale when the window or details panel changed
+    /// size, leaving columns too narrow or pushed off-screen, so widths are recomputed on every launch.
     @Published var columns: TableColumnCustomization<HoldingRow> {
-        didSet { try? UserDefaults.standard.set(JSONEncoder().encode(columns), forKey: Self.columnsKey) }
+        didSet {
+            let visibility = HoldingListView.columnIDs.reduce(into: [String: Bool]()) { d, id in
+                switch columns[visibility: id] {
+                case .visible: d[id] = true
+                case .hidden: d[id] = false
+                default: break
+                }
+            }
+            UserDefaults.standard.set(visibility, forKey: Self.columnsKey)
+        }
     }
 
-    private static let columnsKey = "holdingsTableColumns"
+    private static let columnsKey = "holdingsTableColumnVisibility"
     private static let modeKey = "mainMode"
 
     init() {
         mode = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(MainMode.init(rawValue:)) ?? .holdings
-        columns = UserDefaults.standard.data(forKey: Self.columnsKey)
-            .flatMap { try? JSONDecoder().decode(TableColumnCustomization<HoldingRow>.self, from: $0) } ?? .init()
+        var columns = TableColumnCustomization<HoldingRow>()
+        let saved = UserDefaults.standard.dictionary(forKey: Self.columnsKey) as? [String: Bool] ?? [:]
+        for (id, visible) in saved { columns[visibility: id] = visible ? .visible : .hidden }
+        self.columns = columns
+        UserDefaults.standard.removeObject(forKey: "holdingsTableColumns")  // old format, stored widths
     }
 }
 
@@ -185,6 +199,7 @@ struct ContentView: View {
     @ViewBuilder private func inspector(_ all: [HoldingRow]) -> some View {
         if let id = ui.selection, let row = all.first(where: { $0.id == id }) {
             HoldingDetailView(row: row,
+                              totalValue: PnL.total(all.map(\.pnl)).marketValue,
                               onAddLot: { ui.addLotFor = HoldingRef(id: id) },
                               onEditLot: { ui.editingLot = LotEdit(holdingID: id, lot: $0) },
                               onCopyCode: { copyCode(id) },

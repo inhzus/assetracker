@@ -125,7 +125,8 @@ struct AddHoldingSheet: View {
                 }
                 if form.kind == .stock {
                     Picker("Exchange", selection: $form.exchange) {
-                        Text("Auto (\(Market.inferExchange(for: form.trimmedCode).displayName))").tag(Market?.none)
+                        Text(form.codeValid ? "Auto (\(Market.inferExchange(for: form.trimmedCode).displayName))" : "Auto")
+                            .tag(Market?.none)
                         ForEach([Market.sh, .sz, .bj]) { Text($0.displayName).tag(Market?.some($0)) }
                     }
                 }
@@ -162,6 +163,10 @@ struct AddHoldingSheet: View {
                 Spacer()
                 Text(Fmt.num(q.price, digits: form.market == .fund ? 4 : 2)).monospacedDigit()
                     .foregroundStyle(.secondary)
+                Button("Use as Cost") { form.lot.cost = Fmt.plain(q.price) }
+                    .controlSize(.small)
+                    .help("Fill in the cost per unit with the latest price")
+                    .accessibilityIdentifier("useAsCost")
             case .notFound:
                 Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
                 Text(form.kind == .fund ? "No fund with this code" : "Not found on this exchange")
@@ -172,7 +177,7 @@ struct AddHoldingSheet: View {
             }
         }
         .font(.callout)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("codeLookup")
     }
 }

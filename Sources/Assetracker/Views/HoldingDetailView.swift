@@ -5,6 +5,8 @@ import AssetrackerCore
 struct HoldingDetailView: View {
     @Environment(PortfolioStore.self) private var store
     let row: HoldingRow
+    /// Portfolio market value, for the weight row.
+    let totalValue: Double
     let onAddLot: () -> Void
     let onEditLot: (Lot) -> Void
     let onCopyCode: () -> Void
@@ -22,16 +24,19 @@ struct HoldingDetailView: View {
                 }
 
                 Section("Position") {
+                    LabeledContent("Market value", value: Fmt.money(p.marketValue))
+                    LabeledContent("Invested", value: Fmt.money(p.invested))
                     LabeledContent("Units", value: Fmt.num(p.shares))
                     LabeledContent("Avg cost", value: Fmt.num(p.avgCost, digits: 4))
-                    LabeledContent("Invested", value: Fmt.money(p.invested))
-                    LabeledContent("Market value", value: Fmt.money(p.marketValue))
+                    if totalValue > 0, let mv = p.marketValue {
+                        LabeledContent("Weight", value: Fmt.share(mv / totalValue))
+                    }
                 }
                 .monospacedDigit()
 
-                Section("Buys (\(holding.lots.count))") {
+                Section {
                     ForEach(holding.lots.sorted { $0.date > $1.date }) { lot in
-                        LotRow(lot: lot)
+                        LotRow(lot: lot, price: p.price, digits: row.priceDigits)
                             .contentShape(.rect)
                             .onTapGesture(count: 2) { onEditLot(lot) }
                             .contextMenu {
@@ -41,6 +46,10 @@ struct HoldingDetailView: View {
                                 }
                             }
                     }
+                } header: {
+                    Text("Buys (\(holding.lots.count))")
+                } footer: {
+                    Text("Double-click a buy to edit it.").font(.caption).foregroundStyle(.tertiary)
                 }
             }
             .formStyle(.grouped)
@@ -136,15 +145,28 @@ private struct HeaderStat: View {
 
 private struct LotRow: View {
     let lot: Lot
+    /// Latest price, for this buy's own P&L.
+    let price: Double?
+    let digits: Int
+
     var body: some View {
-        HStack {
+        let pnl = price.map { lot.shares * $0 - lot.amount }
+        HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(lot.date.formatted(date: .abbreviated, time: .omitted))
-                Text("\(Fmt.num(lot.shares)) units @ \(Fmt.num(lot.costPerUnit, digits: 4))")
+                Text("\(Fmt.num(lot.shares)) units @ \(Fmt.num(lot.costPerUnit, digits: digits))")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(Fmt.money(lot.amount)).monospacedDigit()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Fmt.money(lot.amount))
+                Text("\(Fmt.signed(pnl)) (\(Fmt.percent(pnl.map { $0 / lot.amount })))")
+                    .font(.caption)
+                    .foregroundStyle(Fmt.tint(pnl) ?? .secondary)
+            }
+            .monospacedDigit()
         }
+        .lineLimit(1)
+        .help("Double-click to edit")
     }
 }

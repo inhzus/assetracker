@@ -35,6 +35,8 @@ struct HoldingListView: View {
     let onCopyCode: (Holding.ID) -> Void
     let onDelete: (Holding.ID) -> Void
 
+    static let columnIDs = ["holding", "price", "today", "value", "pnl", "weight", "invested", "units", "avgCost"]
+
     var body: some View {
         Table(rows, selection: $ui.selection, sortOrder: $ui.sortOrder, columnCustomization: $ui.columns) {
             TableColumn("Holding", value: \.name) { r in
@@ -44,14 +46,14 @@ struct HoldingListView: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .width(min: 100, ideal: 180)
+            .width(min: 130, ideal: 180)
             .customizationID("holding")
             .disabledCustomizationBehavior(.visibility)
 
-            TableColumn("Price", value: \.priceKey) { r in
+            TableColumn("Price / Cost", value: \.priceKey) { r in
                 StackedNum(top: Fmt.num(r.pnl.price, digits: r.priceDigits),
                            bottom: Fmt.num(r.pnl.avgCost, digits: r.priceDigits))
-                    .help("Price / your average cost")
+                    .help("Latest price / your average cost per unit")
             }
             .width(min: 64, ideal: 90)
             .customizationID("price")
@@ -67,11 +69,11 @@ struct HoldingListView: View {
             .customizationID("today")
             .alignment(.numeric)
 
-            TableColumn("Value", value: \.valueKey) { r in
+            TableColumn("Value / Invested", value: \.valueKey) { r in
                 StackedNum(top: Fmt.num(r.pnl.marketValue), bottom: Fmt.num(r.pnl.invested))
                     .help("Market value / invested")
             }
-            .width(min: 80, ideal: 110)
+            .width(min: 96, ideal: 130)
             .customizationID("value")
             .alignment(.numeric)
 
@@ -85,31 +87,29 @@ struct HoldingListView: View {
             .alignment(.numeric)
 
             TableColumn("Weight", value: \.valueKey) { r in
-                StackedNum(top: totalValue > 0 && r.pnl.marketValue != nil
-                           ? Fmt.share(r.pnl.marketValue! / totalValue) : "—")
+                WeightCell(share: totalValue > 0 ? r.pnl.marketValue.map { $0 / totalValue } : nil)
                     .help("Share of portfolio market value")
             }
-            .width(min: 56, ideal: 70)
+            .width(min: 64, ideal: 90)
             .customizationID("weight")
             .alignment(.numeric)
-            .defaultVisibility(.hidden)
 
             TableColumn("Invested", value: \.investedKey) { r in StackedNum(top: Fmt.num(r.pnl.invested)) }
                 .width(min: 80, ideal: 100)
                 .customizationID("invested")
-            .alignment(.numeric)
+                .alignment(.numeric)
                 .defaultVisibility(.hidden)
 
             TableColumn("Units", value: \.unitsKey) { r in StackedNum(top: Fmt.num(r.pnl.shares)) }
                 .width(min: 64, ideal: 90)
                 .customizationID("units")
-            .alignment(.numeric)
+                .alignment(.numeric)
                 .defaultVisibility(.hidden)
 
             TableColumn("Avg Cost", value: \.avgCostKey) { r in StackedNum(top: Fmt.num(r.pnl.avgCost, digits: 4)) }
                 .width(min: 64, ideal: 90)
                 .customizationID("avgCost")
-            .alignment(.numeric)
+                .alignment(.numeric)
                 .defaultVisibility(.hidden)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -125,5 +125,30 @@ struct HoldingListView: View {
         }
         .onDeleteCommand { if let id = ui.selection { onDelete(id) } }
         .accessibilityIdentifier("holdingsTable")
+    }
+}
+
+/// Portfolio weight as a percentage over a thin allocation bar.
+private struct WeightCell: View {
+    let share: Double?
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Text(share.map(Fmt.share) ?? "—").monospacedDigit()
+            Capsule()
+                .fill(.quaternary)
+                .frame(height: 4)
+                .overlay(alignment: .leading) {
+                    GeometryReader { g in
+                        Capsule()
+                            .fill(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.accentColor))
+                            .frame(width: g.size.width * min(1, max(0, share ?? 0)))
+                    }
+                }
+                .frame(maxWidth: 64)
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
