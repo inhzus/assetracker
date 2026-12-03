@@ -3,12 +3,12 @@ import AssetrackerCore
 
 enum ProductKind: String, CaseIterable, Identifiable {
     case stock = "Stock / ETF"
-    case fund = "Fund (场外)"
+    case fund = "Mutual Fund (场外)"
     var id: String { rawValue }
 }
 
 final class LotForm: ObservableObject {
-    @Published var cost = ""
+    @Published var price = ""
     @Published var amount = ""
     @Published var date = Date.now
     /// Preserved when editing so the stored lot is replaced, not duplicated.
@@ -17,17 +17,17 @@ final class LotForm: ObservableObject {
     init(lot: Lot? = nil) {
         id = lot?.id ?? UUID()
         if let lot {
-            cost = Fmt.plain(lot.costPerUnit)
-            amount = Fmt.plain(lot.amount)
+            price = Fmt.plain(lot.price)
+            amount = Fmt.plain(lot.cost)
             date = lot.date
         }
     }
 
-    var costValue: Double? { Fmt.parse(cost).flatMap { $0 > 0 ? $0 : nil } }
+    var priceValue: Double? { Fmt.parse(price).flatMap { $0 > 0 ? $0 : nil } }
     var amountValue: Double? { Fmt.parse(amount).flatMap { $0 > 0 ? $0 : nil } }
     var lot: Lot? {
-        guard let c = costValue, let a = amountValue else { return nil }
-        return Lot(id: id, date: date, costPerUnit: c, amount: a)
+        guard let p = priceValue, let a = amountValue else { return nil }
+        return Lot(id: id, date: date, price: p, cost: a)
     }
 }
 
@@ -36,15 +36,15 @@ struct LotFields: View {
     /// Fund NAVs have 4 decimals; stock prices 2. Only affects the placeholder.
     var isFund = false
     var body: some View {
-        TextField("Cost per unit", text: $form.cost, prompt: Text(isFund ? "e.g. 1.2345" : "e.g. 12.34"))
+        TextField(isFund ? "Price per unit" : "Price per share", text: $form.price, prompt: Text(isFund ? "e.g. 1.2345" : "e.g. 12.34"))
             .accessibilityIdentifier("costField")
-        TextField("Total amount (¥)", text: $form.amount, prompt: Text("e.g. 10000"))
+        TextField("Amount (¥)", text: $form.amount, prompt: Text("e.g. 10000"))
             .accessibilityIdentifier("amountField")
-        LabeledContent("Units") {
-            Text(form.costValue.flatMap { c in form.amountValue.map { Fmt.num($0 / c) } } ?? "—")
+        LabeledContent(isFund ? "Units" : "Shares") {
+            Text(form.priceValue.flatMap { c in form.amountValue.map { Fmt.num($0 / c) } } ?? "—")
                 .monospacedDigit()
         }
-        DatePicker("Buy date", selection: $form.date, in: ...Date.now, displayedComponents: .date)
+        DatePicker("Purchase date", selection: $form.date, in: ...Date.now, displayedComponents: .date)
             .environment(\.locale, Fmt.locale)
     }
 }
@@ -134,7 +134,7 @@ struct AddHoldingSheet: View {
                     }
                 }
             }
-            Section("First buy") { LotFields(form: form.lot, isFund: form.kind == .fund) }
+            Section("First purchase") { LotFields(form: form.lot, isFund: form.kind == .fund) }
         }
         // LotForm is nested; forward its changes so validation re-evaluates.
         .onReceive(form.lot.objectWillChange) { form.objectWillChange.send() }
@@ -166,9 +166,9 @@ struct AddHoldingSheet: View {
                 Spacer()
                 Text(Fmt.num(q.price, digits: form.market == .fund ? 4 : 2)).monospacedDigit()
                     .foregroundStyle(.secondary)
-                Button("Use as Cost") { form.lot.cost = Fmt.plain(q.price) }
+                Button("Use Latest Price") { form.lot.price = Fmt.plain(q.price) }
                     .controlSize(.small)
-                    .help("Fill in the cost per unit with the latest price")
+                    .help("Fill in the purchase price with the latest price")
                     .accessibilityIdentifier("useAsCost")
             case .notFound:
                 Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
@@ -185,7 +185,7 @@ struct AddHoldingSheet: View {
     }
 }
 
-/// Adds a new buy (`initial == nil`) or edits an existing one.
+/// Adds a new purchase (`initial == nil`) or edits an existing one.
 struct LotSheet: View {
     let title: String
     let isEditing: Bool
@@ -223,9 +223,11 @@ extension DCAPlan {
     }
 
     var frequencyText: String { everyWeeks == 2 ? "Every other \(weekdayName)" : "Every \(weekdayName)" }
-    var sizeText: String { sizeKind == .amount ? Fmt.money(size) : "\(Fmt.num(size)) units" }
+    func sizeText(isFund: Bool) -> String {
+        sizeKind == .amount ? Fmt.money(size) : "\(Fmt.num(size)) \(isFund ? "units" : "shares")"
+    }
     /// "Every other Fri · ¥500"
-    var summary: String { "\(frequencyText) · \(sizeText)" }
+    func summary(isFund: Bool) -> String { "\(frequencyText) · \(sizeText(isFund: isFund))" }
 }
 
 final class DCAForm: ObservableObject {
@@ -237,7 +239,7 @@ final class DCAForm: ObservableObject {
     @Published var start = Date.now
     @Published var hasEnd = false
     @Published var end = Date.now
-    /// Kept when editing so progress and buys stay attached to the same plan.
+    /// Kept when editing so progress and purchases stay attached to the same plan.
     let original: DCAPlan?
 
     init(plan: DCAPlan? = nil) {
@@ -301,11 +303,11 @@ struct DCASheet: View {
                 .accessibilityIdentifier("planWeekday")
                 Picker("Buy by", selection: $form.sizeKind) {
                     Text("Amount (¥)").tag(DCAPlan.SizeKind.amount)
-                    Text("Units").tag(DCAPlan.SizeKind.units)
+                    Text(isFund ? "Units" : "Shares").tag(DCAPlan.SizeKind.quantity)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("planSizeKind")
-                TextField(form.sizeKind == .amount ? "Amount per buy (¥)" : "Units per buy", text: $form.size,
+                TextField(form.sizeKind == .amount ? "Amount per purchase (¥)" : (isFund ? "Units per purchase" : "Shares per purchase"), text: $form.size,
                           prompt: Text(form.sizeKind == .amount ? "e.g. 500" : (isFund ? "e.g. 200" : "e.g. 100")))
                     .accessibilityIdentifier("planSizeField")
                 Picker("If not a trading day", selection: $form.nonTradingDay) {
@@ -318,7 +320,7 @@ struct DCASheet: View {
                 DatePicker("Start", selection: $form.start, displayedComponents: .date)
                     .disabled(form.original != nil)
                     .help(form.original != nil ? "The start date can't be changed once a plan exists"
-                                                 : "A past date fills in the buys since then")
+                                                 : "A past date fills in the purchases since then")
                     .accessibilityIdentifier("planStart")
                 Toggle("End date", isOn: $form.hasEnd)
                     .accessibilityIdentifier("planHasEnd")
@@ -337,9 +339,9 @@ struct DCASheet: View {
 
     private var footer: String {
         guard let plan = form.plan else {
-            return form.hasEnd && form.sizeValue != nil ? "The end date is before the start." : "Buys use each day's closing price\(isFund ? " (NAV)" : "")."
+            return form.hasEnd && form.sizeValue != nil ? "The end date is before the start." : "Purchases use each day's closing price\(isFund ? " (NAV)" : "")."
         }
-        let next = plan.nextDay.map { "next \(Fmt.dayTitle($0))" } ?? "no more buys"
-        return "\(plan.summary) · \(next). Buys are added once the day's close\(isFund ? " (NAV)" : "") is out."
+        let next = plan.nextDay.map { "next \(Fmt.dayTitle($0))" } ?? "no more purchases"
+        return "\(plan.summary(isFund: isFund)) · \(next). Purchases are added once the day's close\(isFund ? " (NAV)" : "") is out."
     }
 }

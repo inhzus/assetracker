@@ -118,13 +118,13 @@ struct ContentView: View {
                 }
             }
             .sheet(item: $ui.addLotFor) { ref in
-                LotSheet(title: "Add Buy — \(holding(ref.id).map(displayName) ?? "")",
+                LotSheet(title: "Add Purchase — \(holding(ref.id).map(displayName) ?? "")",
                          isFund: holding(ref.id)?.market == .fund) { lot in
                     store.addLot(lot, to: ref.id)
                 }
             }
             .sheet(item: $ui.editingLot) { edit in
-                LotSheet(title: "Edit Buy — \(holding(edit.holdingID).map(displayName) ?? "")",
+                LotSheet(title: "Edit Purchase — \(holding(edit.holdingID).map(displayName) ?? "")",
                          isFund: holding(edit.holdingID)?.market == .fund, initial: edit.lot) { lot in
                     store.updateLot(lot, in: edit.holdingID)
                 }
@@ -142,7 +142,7 @@ struct ContentView: View {
                 }
             }
             .confirmationDialog(
-                "Delete \(holding(ui.pendingDelete).map(displayName) ?? "holding") and all its buys?",
+                "Delete \(holding(ui.pendingDelete).map(displayName) ?? "holding") and all its purchases?",
                 isPresented: Binding(get: { ui.pendingDelete != nil }, set: { if !$0 { ui.pendingDelete = nil } }),
                 presenting: ui.pendingDelete
             ) { id in
@@ -155,7 +155,7 @@ struct ContentView: View {
             }
             // Refresh on launch and whenever the set of symbols changes (e.g. a holding was added).
             .task(id: Set(store.holdings.map(\.symbol))) { await quotes.refresh(store) }
-            // Fill in due DCA buys on launch, whenever a plan is added or edited, and hourly
+            // Fill in due DCA purchases on launch, whenever a plan is added or edited, and hourly
             // after that so a long-running app picks up new closes.
             .task(id: planKey) {
                 while !Task.isCancelled {
@@ -267,7 +267,7 @@ struct ContentView: View {
                               onDelete: { ui.pendingDelete = id })
         } else {
             ContentUnavailableView("No Selection", systemImage: "sidebar.trailing",
-                                   description: Text("Select a holding to see its position and buys."))
+                                   description: Text("Select a holding to see its position and purchases."))
         }
     }
 

@@ -10,20 +10,20 @@
 
 ---
 
-Assetracker keeps a record of every buy you make (cost per unit and amount invested). It prices your
+Assetracker keeps a record of every purchase you make (price and amount paid). It prices your
 holdings live from Tencent's public quote service and shows profit and loss for each holding and for
 the whole portfolio. Your data stays on your Mac in a single JSON file: there's no account and no server.
 
 ## Features
 
-- **Record buys**: enter the cost per unit and the amount spent (CNY). Units are calculated for you. You can edit or delete a buy later.
-- **DCA (定投, dollar-cost averaging)**: buy every week or every other week on a chosen weekday, by a fixed amount or a fixed number of units. Due buys are added automatically at that day's close (or NAV). On holidays the plan buys on the next trading day or skips that period, as you choose. A start date in the past fills in the buys since then.
+- **Record purchases**: enter the price per share (or unit) and the amount paid (CNY). The quantity is calculated for you. You can edit or delete a purchase later.
+- **DCA (定投, dollar-cost averaging)**: buy every week or every other week on a chosen weekday, by a fixed amount or a fixed number of shares / units. Due purchases are added automatically at that day's close (or NAV). On holidays the plan buys on the next trading day or skips that period, as you choose. A start date in the past fills in the purchases since then.
 - **Live prices** from `qt.gtimg.cn`:
   - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
   - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
-- **Profit and loss** for each holding (market value, P&L, P&L %, day change) and portfolio totals in a header.
-- **Sortable holdings table** with a per-holding Today column, plus optional Weight / Invested / Units / Avg Cost columns.
-- **Details panel** with the holding's P&L, a price chart (buy points and your cost line) and every buy behind it.
+- **Profit and loss** for each holding (market value, cost basis, P&L, P&L %, day P&L) and portfolio totals in a header.
+- **Sortable holdings table** with a per-holding Day P&L column, plus optional Weight / Cost Basis / Quantity / Avg Cost columns.
+- **Details panel** with the holding's P&L, a price chart (purchase points and your average cost line) and every purchase behind it.
 - **Daily P&L calendar** for the portfolio or one holding; browse earlier months with ⌘← / ⌘→.
 - **Code lookup** when adding a holding, so you can check the name before saving.
 
@@ -52,14 +52,14 @@ To install it, drag `build/Assetracker.app` into `/Applications`.
 | Add a holding | ⌘N, or the **+** toolbar button |
 | Refresh prices | ⌘R. Prices also refresh on launch and whenever holdings change |
 | Show / hide the details panel | ⌥⌘I, or select a holding |
-| Edit a buy | Double-click it in the details panel, or right-click → **Edit…** |
-| Add a DCA plan | **DCA…** above a holding's buys, or ⋯ → **Add DCA…** |
+| Edit a purchase | Double-click it in the details panel, or right-click → **Edit…** |
+| Add a DCA plan | **DCA…** above a holding's purchases, or ⋯ → **Add DCA…** |
 | Edit / pause / delete a DCA plan | Double-click it, or right-click it in **DCA** |
 | Previous / next month (Calendar) | ⌘← / ⌘→ |
 | Sort | Click a column header |
 | Show more columns | Right-click the table header |
 
-**Stock / ETF vs Fund (场外).** Choose the type when you add a holding, because 6-digit codes can
+**Stock / ETF vs Mutual Fund (场外).** Choose the type when you add a holding, because 6-digit codes can
 overlap (for example, `000001` is both a Shenzhen stock and a fund). For stocks, the exchange is
 inferred from the code and you can override it:
 
@@ -69,7 +69,7 @@ inferred from the code and you can override it:
 | 0, 1, 2, 3 | Shenzhen (SZ) |
 | 4, 8 | Beijing (BJ) |
 
-**Amount** is the money you spent on a buy, in CNY: units = amount ÷ cost per unit.
+**Amount** is the money you paid for a purchase, in CNY: quantity = amount ÷ price. Stocks and ETFs are counted in shares, funds in units. A holding's **cost basis** is the sum of its purchase amounts.
 
 ## Your data
 

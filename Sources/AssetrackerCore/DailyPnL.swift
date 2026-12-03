@@ -5,7 +5,7 @@ public enum DailyPnL {
     /// An earn/loss amount and the value it is measured against.
     public struct Entry: Equatable, Sendable {
         public var pnl: Double
-        /// Value at the start of the period: previous close value, or cost on a lot's buy day.
+        /// Value at the start of the period: previous close value, or cost on a lot's purchase day.
         public var base: Double
 
         public init(pnl: Double = 0, base: Double = 0) {
@@ -34,9 +34,9 @@ public enum DailyPnL {
 
     /// Earn/loss per holding (by id) for each day in `from...to`. Holdings with no trading in range are absent.
     ///
-    /// For each lot, its first trading day on or after the buy date counts `close - cost` against the cost. Every
-    /// later trading day counts the day's move, `shares × close × r / (1 + r)`, against the previous close value
-    /// `shares × close / (1 + r)` (same formula as `PnL.dayChange`). The quote fills in its own day when history
+    /// For each lot, its first trading day on or after the purchase date counts `close - cost` against the cost. Every
+    /// later trading day counts the day's move, `quantity × close × r / (1 + r)`, against the previous close value
+    /// `quantity × close / (1 + r)` (same formula as `PnL.dayChange`). The quote fills in its own day when history
     /// doesn't have that day yet (today). The range entry's base is each lot's base on its first day in range.
     public static func byHolding(holdings: [Holding], bars: [String: [DailyBar]], quotes: [String: Quote],
                                  from: String, to: String) -> [UUID: Summary] {
@@ -46,19 +46,19 @@ public enum DailyPnL {
             guard !series.isEmpty else { continue }
             let dates = series.map(\.date)
             var summary = Summary()
-            for lot in h.lots where lot.shares > 0 {
-                let buyDay = DayKey.key(lot.date)
-                guard let first = dates.firstIndex(where: { $0 >= buyDay }) else { continue }
+            for lot in h.lots where lot.quantity > 0 {
+                let purchaseDay = DayKey.key(lot.date)
+                guard let first = dates.firstIndex(where: { $0 >= purchaseDay }) else { continue }
                 var seenInRange = false
                 for i in first..<series.count {
                     let bar = series[i]
                     guard bar.date >= from, bar.date <= to else { continue }
                     let entry: Entry
                     if i == first {
-                        entry = Entry(pnl: lot.shares * (bar.close - lot.costPerUnit), base: lot.amount)
+                        entry = Entry(pnl: lot.quantity * (bar.close - lot.price), base: lot.cost)
                     } else if let r = bar.changePercent, r > -1 {
-                        let prev = lot.shares * bar.close / (1 + r)
-                        entry = Entry(pnl: lot.shares * bar.close - prev, base: prev)
+                        let prev = lot.quantity * bar.close / (1 + r)
+                        entry = Entry(pnl: lot.quantity * bar.close - prev, base: prev)
                     } else {
                         entry = Entry()
                     }

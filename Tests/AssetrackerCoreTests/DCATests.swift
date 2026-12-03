@@ -45,12 +45,12 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         let b = bars("2026-11-02", "2026-11-30", close: 2.5)
         let byAmount = DCAPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)
         #expect(days(byAmount.lots) == ["2026-11-06", "2026-11-13", "2026-11-20", "2026-11-27"])
-        #expect(byAmount.lots.allSatisfy { $0.amount == 500 && $0.costPerUnit == 2.5 && $0.shares == 200 })
+        #expect(byAmount.lots.allSatisfy { $0.cost == 500 && $0.price == 2.5 && $0.quantity == 200 })
         #expect(byAmount.processedThrough == "2026-11-27")
 
-        let plan = DCAPlan(weekday: 6, sizeKind: .units, size: 100, start: "2026-11-01")
+        let plan = DCAPlan(weekday: 6, sizeKind: .quantity, size: 100, start: "2026-11-01")
         let byUnits = plan.run(bars: b)
-        #expect(byUnits.lots.allSatisfy { $0.amount == 250 && abs($0.shares - 100) < 1e-9 && $0.planID == plan.id })
+        #expect(byUnits.lots.allSatisfy { $0.cost == 250 && abs($0.quantity - 100) < 1e-9 && $0.planID == plan.id })
     }
 
     @Test func holidayBuysNextTradingDayOrSkips() {
@@ -81,7 +81,7 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         let url = FileManager.default.temporaryDirectory.appending(path: "plan-\(UUID()).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let store = PortfolioStore(fileURL: url)
-        let hid = store.addHolding(code: "510300", market: .sh, lot: Lot(costPerUnit: 4, amount: 1000))
+        let hid = store.addHolding(code: "510300", market: .sh, lot: Lot(price: 4, cost: 1000))
         let plan = DCAPlan(weekday: 6, size: 500, start: "2026-11-01")
         store.addPlan(plan, to: hid)
 
@@ -119,5 +119,17 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         let json = #"[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","code":"600519","market":"sh","name":"","lots":[{"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","date":786000000,"costPerUnit":10,"amount":1000}]}]"#
         let h = try JSONDecoder().decode([Holding].self, from: Data(json.utf8))
         #expect(h[0].plans.isEmpty && h[0].lots[0].planID == nil)
+    }
+
+    @Test func lotKeepsOriginalJSONKeys() throws {
+        let json = #"{"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","date":786000000,"costPerUnit":10,"amount":1000}"#
+        let lot = try JSONDecoder().decode(Lot.self, from: Data(json.utf8))
+        #expect(lot.price == 10 && lot.cost == 1000 && lot.quantity == 100)
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(lot)) as? [String: Any]
+        #expect(Set(encoded?.keys ?? [:].keys) == ["id", "date", "costPerUnit", "amount"])
+
+        let plan = DCAPlan(sizeKind: .quantity, size: 100, start: "2026-11-01")
+        let planJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(plan)) as? [String: Any]
+        #expect(planJSON?["sizeKind"] as? String == "units")
     }
 }

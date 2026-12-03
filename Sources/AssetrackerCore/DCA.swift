@@ -1,13 +1,13 @@
 import Foundation
 
 /// A DCA (dollar-cost averaging, 定投) plan: buy a holding on one weekday, every week or every other week.
-/// Due buys are turned into ordinary lots (tagged with the plan's id) once that day's close / NAV is known.
+/// Due purchases are turned into ordinary lots (tagged with the plan's id) once that day's close / NAV is known.
 public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     public enum SizeKind: String, Codable, CaseIterable, Sendable {
-        /// A fixed CNY amount per buy.
+        /// A fixed CNY amount per purchase.
         case amount
-        /// A fixed number of units (shares / fund units) per buy.
-        case units
+        /// A fixed quantity (shares / fund units) per purchase.
+        case quantity = "units"
     }
 
     /// What to do when a scheduled day has no trading (holiday, suspension).
@@ -22,7 +22,7 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     /// 1 = every week, 2 = every other week.
     public var everyWeeks: Int
     public var sizeKind: SizeKind
-    /// CNY per buy for `.amount`, units per buy for `.units`.
+    /// CNY per purchase for `.amount`, shares / units per purchase for `.quantity`.
     public var size: Double
     public var nonTradingDay: NonTradingDayRule
     /// First day the plan may buy (`yyyy-MM-dd`). Every-other-week plans count from the first matching weekday.
@@ -31,7 +31,7 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     public var end: String?
     public var isPaused: Bool
     /// The last scheduled day already handled (bought or skipped). Days up to here are never looked at again,
-    /// so buys that were edited or deleted stay that way.
+    /// so purchases that were edited or deleted stay that way.
     public var processedThrough: String
 
     public init(id: UUID = UUID(), weekday: Int = 6, everyWeeks: Int = 1, sizeKind: SizeKind = .amount,
@@ -108,13 +108,13 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
 
     private func lot(at bar: DailyBar) -> Lot? {
         guard bar.close > 0, size > 0, let day = DayKey.date(bar.date) else { return nil }
-        let amount = sizeKind == .amount ? size : size * bar.close
+        let cost = sizeKind == .amount ? size : size * bar.close
         // Dated at the 15:00 close, China time.
-        return Lot(date: day.addingTimeInterval(15 * 3600), costPerUnit: bar.close, amount: amount, planID: id)
+        return Lot(date: day.addingTimeInterval(15 * 3600), price: bar.close, cost: cost, planID: id)
     }
 }
 
-/// Fills in due buys for every active plan, using cached / fetched daily bars.
+/// Fills in due purchases for every active plan, using cached / fetched daily bars.
 @MainActor
 public enum DCARunner {
     public static func run(store: PortfolioStore, history: HistoryBook) async {

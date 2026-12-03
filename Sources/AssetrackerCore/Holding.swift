@@ -16,6 +16,10 @@ public enum Market: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    /// What the quantity is called: shares for exchange-traded securities, units for funds.
+    public var quantityNoun: String { self == .fund ? "units" : "shares" }
+    public var quantityTitle: String { self == .fund ? "Units" : "Shares" }
+
     /// Infer the exchange for a 6-digit stock/ETF code.
     public static func inferExchange(for code: String) -> Market {
         switch code.first {
@@ -29,21 +33,30 @@ public enum Market: String, Codable, CaseIterable, Sendable, Identifiable {
 public struct Lot: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var date: Date
-    public var costPerUnit: Double
-    /// Total money invested in this buy (CNY).
-    public var amount: Double
-    /// The DCA plan that generated this buy; nil for buys entered by hand.
+    /// Price per share / unit paid.
+    public var price: Double
+    /// Total paid for this purchase (CNY).
+    public var cost: Double
+    /// The DCA plan that generated this purchase; nil for purchases entered by hand.
     public var planID: UUID?
 
-    public init(id: UUID = UUID(), date: Date = .now, costPerUnit: Double, amount: Double, planID: UUID? = nil) {
+    public init(id: UUID = UUID(), date: Date = .now, price: Double, cost: Double, planID: UUID? = nil) {
         self.id = id
         self.date = date
-        self.costPerUnit = costPerUnit
-        self.amount = amount
+        self.price = price
+        self.cost = cost
         self.planID = planID
     }
 
-    public var shares: Double { costPerUnit > 0 ? amount / costPerUnit : 0 }
+    /// Persisted under the original key names so existing portfolio files keep loading.
+    private enum CodingKeys: String, CodingKey {
+        case id, date, planID
+        case price = "costPerUnit"
+        case cost = "amount"
+    }
+
+    /// Shares (stocks / ETFs) or units (funds) bought.
+    public var quantity: Double { price > 0 ? cost / price : 0 }
 }
 
 public struct Holding: Codable, Identifiable, Hashable, Sendable {
@@ -52,7 +65,7 @@ public struct Holding: Codable, Identifiable, Hashable, Sendable {
     public var market: Market
     public var name: String
     public var lots: [Lot]
-    /// DCA (定投) plans that add buys on a schedule.
+    /// DCA (定投) plans that add purchases on a schedule.
     public var plans: [DCAPlan]
 
     public init(id: UUID = UUID(), code: String, market: Market, name: String = "", lots: [Lot] = [],

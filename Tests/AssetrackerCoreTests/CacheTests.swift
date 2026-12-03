@@ -57,7 +57,7 @@ private func makeStore() -> (PortfolioStore, URL) {
     @Test func quoteRefreshIsThrottledPerSymbol() async {
         let (store, url) = makeStore()
         defer { try? FileManager.default.removeItem(at: url) }
-        store.addHolding(code: "600519", market: .sh, lot: Lot(costPerUnit: 1400, amount: 14000))
+        store.addHolding(code: "600519", market: .sh, lot: Lot(price: 1400, cost: 14000))
         let clock = FakeClock("2026-12-03 10:00")
         let calls = CallLog<[String]>()
         let cache = MarketCache(url: nil)
@@ -76,7 +76,7 @@ private func makeStore() -> (PortfolioStore, URL) {
         #expect(book.nextRefreshAllowed(store) != nil)
 
         // A new holding is fetched on its own; the fresh one isn't refetched.
-        store.addHolding(code: "000001", market: .sz, lot: Lot(costPerUnit: 12, amount: 1200))
+        store.addHolding(code: "000001", market: .sz, lot: Lot(price: 12, cost: 1200))
         await book.refresh(store)
         #expect(calls.all.last == ["sz000001"])
 

@@ -99,7 +99,7 @@ public final class PortfolioStore {
         save()
     }
 
-    /// Removes a plan. Its buys stay as manual buys unless `deleteLots` is set.
+    /// Removes a plan. Its purchases stay as manual purchases unless `deleteLots` is set.
     public func removePlan(_ planID: DCAPlan.ID, from id: Holding.ID, deleteLots: Bool) {
         guard let i = holdings.firstIndex(where: { $0.id == id }) else { return }
         holdings[i].plans.removeAll { $0.id == planID }
@@ -113,8 +113,8 @@ public final class PortfolioStore {
         save()
     }
 
-    /// Records a plan run: adds its buys and moves its progress from `from` to `to`. Ignored when the plan's
-    /// progress is no longer `from` (another run got there first), so buys are never added twice.
+    /// Records a plan run: adds its purchases and moves its progress from `from` to `to`. Ignored when the plan's
+    /// progress is no longer `from` (another run got there first), so purchases are never added twice.
     public func applyPlanRun(holdingID: Holding.ID, planID: DCAPlan.ID, lots: [Lot], from: String, to: String) {
         guard let i = holdings.firstIndex(where: { $0.id == holdingID }),
               let j = holdings[i].plans.firstIndex(where: { $0.id == planID }),

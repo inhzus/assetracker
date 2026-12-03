@@ -40,8 +40,8 @@ v_pv_none_match="1";
         let url = FileManager.default.temporaryDirectory.appending(path: "assetracker-\(UUID()).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let store = PortfolioStore(fileURL: url)
-        store.addHolding(code: "600519", market: .sh, lot: Lot(costPerUnit: 1400, amount: 14000))
-        store.addHolding(code: "999999", market: .sh, lot: Lot(costPerUnit: 1, amount: 1))
+        store.addHolding(code: "600519", market: .sh, lot: Lot(price: 1400, cost: 14000))
+        store.addHolding(code: "999999", market: .sh, lot: Lot(price: 1, cost: 1))
 
         let book = QuoteBook { _ in GtimgQuoteAPI.parse(fixture) }
         await book.refresh(store)

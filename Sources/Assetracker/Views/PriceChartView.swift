@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 import AssetrackerCore
 
-/// Time span shown by `PriceChartView`. `all` starts just before the first buy.
+/// Time span shown by `PriceChartView`. `all` starts just before the first purchase.
 enum ChartRange: String, CaseIterable, Identifiable {
     case m1 = "1M", m3 = "3M", m6 = "6M", y1 = "1Y", y3 = "3Y", all = "All"
     var id: String { rawValue }
@@ -26,18 +26,18 @@ enum ChartRange: String, CaseIterable, Identifiable {
         case .m6: "Last 6 months"
         case .y1: "Last year"
         case .y3: "Last 3 years"
-        case .all: "Since first buy"
+        case .all: "Since first purchase"
         }
     }
 }
 
-/// Daily closing price over the chosen range (by default since just before the first buy), with a marker at each buy's date and cost.
+/// Daily closing price over the chosen range (by default since just before the first purchase), with a marker at each purchase's date and price.
 struct PriceChartView: View {
     @Environment(HistoryBook.self) private var history
     let holding: Holding
     let quote: Quote?
     var range: ChartRange = .all
-    /// Average cost per unit, drawn as a dashed reference line.
+    /// Average cost per share / unit, drawn as a dashed reference line.
     var avgCost: Double? = nil
 
     // `@State` is a macro the Command Line Tools can't load; use an ObservableObject like MonthPnLView.
@@ -57,21 +57,21 @@ struct PriceChartView: View {
         var id: Date { date }
     }
 
-    private struct Buy: Identifiable {
+    private struct Purchase: Identifiable {
         var id: UUID
         var date: Date
-        var cost: Double
-        var units: Double
+        var price: Double
+        var quantity: Double
     }
 
-    /// Earliest buy day, a few days earlier so the first buy has some line before it.
-    private var firstBuyKey: String? {
+    /// Earliest purchase day, a few days earlier so the first purchase has some line before it.
+    private var firstPurchaseKey: String? {
         holding.lots.map(\.date).min().map { DayKey.adding(-5, to: DayKey.key($0)) }
     }
 
-    /// First day to show: a fixed span back from today, or just before the first buy for `all`.
+    /// First day to show: a fixed span back from today, or just before the first purchase for `all`.
     private var startKey: String? {
-        guard let days = range.days else { return firstBuyKey }
+        guard let days = range.days else { return firstPurchaseKey }
         return DayKey.adding(-days, to: DayKey.key(.now))
     }
 
@@ -84,11 +84,11 @@ struct PriceChartView: View {
         }
     }
 
-    private var buys: [Buy] {
+    private var purchases: [Purchase] {
         let start = startKey ?? ""
         return holding.lots.filter { DayKey.key($0.date) >= start }.compactMap { lot in
             DayKey.date(DayKey.key(lot.date)).map {
-                Buy(id: lot.id, date: $0, cost: lot.costPerUnit, units: lot.shares)
+                Purchase(id: lot.id, date: $0, price: lot.price, quantity: lot.quantity)
             }
         }
     }
@@ -127,7 +127,7 @@ struct PriceChartView: View {
     }
 
     private func chart(_ points: [Point]) -> some View {
-        let buys = self.buys
+        let purchases = self.purchases
         let selected = local.selectedDate.flatMap { d in points.min { abs($0.date.timeIntervalSince(d)) < abs($1.date.timeIntervalSince(d)) } }
         return Chart {
             ForEach(points) { p in
@@ -135,14 +135,14 @@ struct PriceChartView: View {
                     .interpolationMethod(.linear)
                     .foregroundStyle(Color.accentColor)
             }
-            ForEach(buys) { b in
-                PointMark(x: .value("Date", b.date, unit: .day), y: .value("Price", b.cost))
+            ForEach(purchases) { b in
+                PointMark(x: .value("Date", b.date, unit: .day), y: .value("Price", b.price))
                     .symbol(.triangle)
                     .symbolSize(60)
                     .foregroundStyle(Fmt.color(1))
             }
             if let avgCost {
-                RuleMark(y: .value("Cost", avgCost))
+                RuleMark(y: .value("Avg Cost", avgCost))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .foregroundStyle(.secondary)
             }
@@ -150,14 +150,14 @@ struct PriceChartView: View {
                 RuleMark(x: .value("Date", selected.date, unit: .day))
                     .foregroundStyle(.secondary.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
-                        tooltip(selected, buys: buys.filter {
+                        tooltip(selected, purchases: purchases.filter {
                             DayKey.calendar.isDate($0.date, inSameDayAs: selected.date)
                         })
                     }
             }
         }
-        .chartYScale(domain: yDomain(points, buys))
-        .chartXScale(domain: xDomain(points, buys))
+        .chartYScale(domain: yDomain(points, purchases))
+        .chartXScale(domain: xDomain(points, purchases))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisGridLine()
@@ -168,7 +168,7 @@ struct PriceChartView: View {
         .accessibilityIdentifier("priceChart")
     }
 
-    /// Labels live outside the plot so they never sit on top of the line or the buy markers.
+    /// Labels live outside the plot so they never sit on top of the line or the purchase markers.
     private var legend: some View {
         HStack(spacing: 12) {
             if let avgCost {
@@ -178,10 +178,10 @@ struct PriceChartView: View {
                     Text("Avg cost \(Fmt.num(avgCost, digits: digits))")
                 }
             }
-            if !buys.isEmpty {
+            if !purchases.isEmpty {
                 HStack(spacing: 4) {
                     Image(systemName: "triangle.fill").font(.system(size: 7)).foregroundStyle(Fmt.color(1))
-                    Text("Buy")
+                    Text("Purchase")
                 }
             }
             Spacer()
@@ -193,27 +193,27 @@ struct PriceChartView: View {
 
     private var digits: Int { holding.market == .fund ? 4 : 2 }
 
-    /// Tight range around prices, buy costs and the cost line, with a little headroom.
-    private func yDomain(_ points: [Point], _ buys: [Buy]) -> ClosedRange<Double> {
-        let ys = points.map(\.price) + buys.map(\.cost) + (avgCost.map { [$0] } ?? [])
+    /// Tight range around prices, purchase prices and the avg cost line, with a little headroom.
+    private func yDomain(_ points: [Point], _ purchases: [Purchase]) -> ClosedRange<Double> {
+        let ys = points.map(\.price) + purchases.map(\.price) + (avgCost.map { [$0] } ?? [])
         let lo = ys.min() ?? 0, hi = ys.max() ?? 1
         let pad = max((hi - lo) * 0.08, hi * 0.005)
         return (lo - pad)...(hi + pad)
     }
 
-    /// Covers the line and every buy, padded a day each side so edge markers aren't clipped.
-    private func xDomain(_ points: [Point], _ buys: [Buy]) -> ClosedRange<Date> {
-        let dates = points.map(\.date) + buys.map(\.date) + (range == .all ? [] : startDate.map { [$0] } ?? [])
+    /// Covers the line and every purchase, padded a day each side so edge markers aren't clipped.
+    private func xDomain(_ points: [Point], _ purchases: [Purchase]) -> ClosedRange<Date> {
+        let dates = points.map(\.date) + purchases.map(\.date) + (range == .all ? [] : startDate.map { [$0] } ?? [])
         let lo = dates.min() ?? .now, hi = dates.max() ?? .now
         return lo.addingTimeInterval(-86_400)...hi.addingTimeInterval(86_400)
     }
 
-    private func tooltip(_ p: Point, buys: [Buy]) -> some View {
+    private func tooltip(_ p: Point, purchases: [Purchase]) -> some View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(Fmt.date(p.date)).font(.caption2).foregroundStyle(.secondary)
             Text(Fmt.num(p.price, digits: digits)).font(.caption.weight(.semibold))
-            ForEach(buys) { b in
-                Text("Buy \(Fmt.num(b.units)) @ \(Fmt.num(b.cost, digits: digits))")
+            ForEach(purchases) { b in
+                Text("Bought \(Fmt.num(b.quantity)) @ \(Fmt.num(b.price, digits: digits))")
                     .font(.caption2).foregroundStyle(Fmt.color(1))
             }
         }

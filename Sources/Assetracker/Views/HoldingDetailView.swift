@@ -1,7 +1,7 @@
 import SwiftUI
 import AssetrackerCore
 
-/// Details panel content for one holding: quote, position summary, price chart and its buys.
+/// Details panel content for one holding: quote, position summary, price chart and its purchases.
 /// Everything scrolls together, with the position numbers above the chart so they're visible without scrolling.
 struct HoldingDetailView: View {
     @Environment(PortfolioStore.self) private var store
@@ -23,6 +23,7 @@ struct HoldingDetailView: View {
     }
 
     private var holding: Holding { row.holding }
+    private var isFund: Bool { holding.market == .fund }
 
     var body: some View {
         ScrollView {
@@ -31,32 +32,32 @@ struct HoldingDetailView: View {
                 stats
                 chart
                 if !holding.plans.isEmpty { plans }
-                buys
+                purchases
             }
             .padding(16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .confirmationDialog(
-            "Delete this buy?",
+            "Delete this purchase?",
             isPresented: Binding(get: { local.pendingDelete != nil }, set: { if !$0 { local.pendingDelete = nil } }),
             presenting: local.pendingDelete
         ) { lot in
             Button("Delete", role: .destructive) { store.removeLot(lot.id, from: holding.id) }
         } message: { lot in
-            Text("\(Fmt.date(lot.date)) · \(Fmt.money(lot.amount)). This can't be undone.")
+            Text("\(Fmt.date(lot.date)) · \(Fmt.money(lot.cost)). This can't be undone.")
         }
         .confirmationDialog(
             "Delete this DCA plan?",
             isPresented: Binding(get: { local.pendingPlanDelete != nil }, set: { if !$0 { local.pendingPlanDelete = nil } }),
             presenting: local.pendingPlanDelete
         ) { plan in
-            Button("Delete Plan, Keep Its Buys") { store.removePlan(plan.id, from: holding.id, deleteLots: false) }
-            Button("Delete Plan and Its Buys", role: .destructive) {
+            Button("Delete Plan, Keep Its Purchases") { store.removePlan(plan.id, from: holding.id, deleteLots: false) }
+            Button("Delete Plan and Its Purchases", role: .destructive) {
                 store.removePlan(plan.id, from: holding.id, deleteLots: true)
             }
         } message: { plan in
             let n = holding.lots.filter { $0.planID == plan.id }.count
-            Text("\(plan.summary). It has added \(n) buy\(n == 1 ? "" : "s"). Kept buys become manual buys.")
+            Text("\(plan.summary(isFund: isFund)). It has added \(n) purchase\(n == 1 ? "" : "s"). Kept purchases become manual purchases.")
         }
     }
 
@@ -86,7 +87,7 @@ struct HoldingDetailView: View {
                 ChangePill(value: row.quote?.changePercent)
             }
             Menu {
-                Button("Add Buy…", systemImage: "plus", action: onAddLot)
+                Button("Add Purchase…", systemImage: "plus", action: onAddLot)
                 Button("Add DCA…", systemImage: "repeat", action: onAddPlan)
                 Button("Copy Code", systemImage: "doc.on.doc", action: onCopyCode)
                 Divider()
@@ -106,12 +107,12 @@ struct HoldingDetailView: View {
         let pnl = Stat(title: "P&L", value: Fmt.signed(p.pnl), detail: Fmt.percent(p.pnlPercent),
                        color: Fmt.color(p.pnl), prominent: true)
             .accessibilityIdentifier("holdingPnL")
-        let today = Stat(title: "Today", value: Fmt.signed(p.dayChange), detail: Fmt.percent(row.quote?.changePercent),
+        let today = Stat(title: "Day P&L", value: Fmt.signed(p.dayChange), detail: Fmt.percent(row.quote?.changePercent),
                          color: Fmt.color(p.dayChange), prominent: true)
         let value = Stat(title: "Market value", value: Fmt.money(p.marketValue), prominent: true)
-        let invested = Stat(title: "Invested", value: Fmt.money(p.invested))
+        let costBasis = Stat(title: "Cost basis", value: Fmt.money(p.costBasis))
         let weight = Stat(title: "Weight", value: totalValue > 0 ? p.marketValue.map { Fmt.share($0 / totalValue) } ?? "—" : "—")
-        let units = Stat(title: "Units", value: Fmt.num(p.shares))
+        let quantity = Stat(title: holding.market.quantityTitle, value: Fmt.num(p.quantity))
         let avg = Stat(title: "Avg cost", value: Fmt.num(p.avgCost, digits: row.priceDigits))
         return ViewThatFits(in: .horizontal) {
             // Wide: prominent numbers on the left, the secondary ones as a 2×2 grid on the right.
@@ -120,15 +121,15 @@ struct HoldingDetailView: View {
                     .frame(minWidth: 480)
                 Divider()
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                    GridRow { invested; weight }
-                    GridRow { units; avg }
+                    GridRow { costBasis; weight }
+                    GridRow { quantity; avg }
                 }
                 .frame(minWidth: 260)
             }
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 16) { pnl; today; value }
                 Divider()
-                HStack(alignment: .top, spacing: 12) { invested; weight; units; avg }
+                HStack(alignment: .top, spacing: 12) { costBasis; weight; quantity; avg }
             }
         }
         .padding(12)
@@ -152,30 +153,30 @@ struct HoldingDetailView: View {
                 .accessibilityIdentifier("chartRange")
             }
             PriceChartView(holding: holding, quote: row.quote, range: range,
-                           avgCost: row.pnl.shares > 0 ? row.pnl.avgCost : nil)
+                           avgCost: row.pnl.quantity > 0 ? row.pnl.avgCost : nil)
                 .padding(12)
                 .background(.quinary, in: .rect(cornerRadius: 12))
         }
     }
 
-    private var buys: some View {
+    private var purchases: some View {
         let lots = holding.lots.sorted { $0.date > $1.date }
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                SectionTitle("Buys (\(lots.count))")
+                SectionTitle("Purchases (\(lots.count))")
                 Spacer()
                 Button(action: onAddPlan) { Label("DCA…", systemImage: "repeat") }
                     .controlSize(.small)
-                    .help("Add a DCA plan (定投): buys added automatically every week or every other week")
+                    .help("Add a DCA plan (定投): purchases added automatically every week or every other week")
                     .accessibilityIdentifier("addPlan")
-                Button(action: onAddLot) { Label("Add Buy", systemImage: "plus") }
+                Button(action: onAddLot) { Label("Add Purchase", systemImage: "plus") }
                     .controlSize(.small)
-                    .help("Add a buy (records another purchase of this holding)")
+                    .help("Add a purchase of this holding")
                     .accessibilityIdentifier("addLot")
             }
             lotList(lots)
                 .background(.quinary, in: .rect(cornerRadius: 12))
-            Text("Double-click a buy to edit it, or right-click for more.")
+            Text("Double-click a purchase to edit it, or right-click for more.")
                 .font(.caption).foregroundStyle(.tertiary)
         }
     }
@@ -187,7 +188,7 @@ extension HoldingDetailView {
             SectionTitle("DCA")
             VStack(spacing: 0) {
                 ForEach(holding.plans) { plan in
-                    DCARow(plan: plan, buys: holding.lots.filter { $0.planID == plan.id }.count,
+                    DCARow(plan: plan, isFund: isFund, purchases: holding.lots.filter { $0.planID == plan.id }.count,
                             onEdit: { onEditPlan(plan) })
                         .contextMenu { planActions(plan) }
                     if plan.id != holding.plans.last?.id { Divider().padding(.leading, 44) }
@@ -220,7 +221,7 @@ extension HoldingDetailView {
     private func lotList(_ lots: [Lot]) -> some View {
         VStack(spacing: 0) {
             ForEach(lots) { lot in
-                LotRow(lot: lot, plan: lot.planID.flatMap { id in holding.plans.first { $0.id == id } },
+                LotRow(lot: lot, isFund: isFund, plan: lot.planID.flatMap { id in holding.plans.first { $0.id == id } },
                        price: row.pnl.price, digits: row.priceDigits,
                        onEdit: { onEditLot(lot) })
                     .contextMenu { lotActions(lot) }
@@ -263,12 +264,13 @@ private struct Stat: View {
     }
 }
 
-/// One buy: date badge · amount with "units @ cost" · value now · P&L pill.
+/// One purchase: date badge · amount with "shares @ price" · value now · P&L pill.
 private struct LotRow: View {
     let lot: Lot
-    /// The plan that added this buy, if it still exists.
+    let isFund: Bool
+    /// The plan that added this purchase, if it still exists.
     let plan: DCAPlan?
-    /// Latest price, for this buy's own P&L.
+    /// Latest price, for this purchase's own P&L.
     let price: Double?
     let digits: Int
     let onEdit: () -> Void
@@ -276,29 +278,29 @@ private struct LotRow: View {
     private final class Hover: ObservableObject { @Published var on = false }
 
     var body: some View {
-        let pnl = price.map { lot.shares * $0 - lot.amount }
+        let pnl = price.map { lot.quantity * $0 - lot.cost }
         HStack(spacing: 14) {
             DateBadge(date: lot.date)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Text(Fmt.money(lot.amount)).font(.body.weight(.semibold))
+                    Text(Fmt.money(lot.cost)).font(.body.weight(.semibold))
                     if lot.planID != nil {
                         Image(systemName: "repeat")
                             .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                            .help(plan.map { "Added by DCA: \($0.summary)" } ?? "Added by a DCA plan")
+                            .help(plan.map { "Added by DCA: \($0.summary(isFund: isFund))" } ?? "Added by a DCA plan")
                             .accessibilityLabel("DCA")
                     }
                 }
-                Text("\(Fmt.num(lot.shares)) units @ \(Fmt.num(lot.costPerUnit, digits: digits))")
+                Text("\(Fmt.num(lot.quantity)) \(isFund ? "units" : "shares") @ \(Fmt.num(lot.price, digits: digits))")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) {
                     now(pnl)
-                    PnLPill(pnl: pnl, percent: pnl.map { $0 / lot.amount })
+                    PnLPill(pnl: pnl, percent: pnl.map { $0 / lot.cost })
                 }
-                PnLPill(pnl: pnl, percent: pnl.map { $0 / lot.amount })
+                PnLPill(pnl: pnl, percent: pnl.map { $0 / lot.cost })
             }
         }
         .monospacedDigit()
@@ -314,13 +316,13 @@ private struct LotRow: View {
         .help("Double-click to edit")
     }
 
-    /// Current value of this buy, and the price move since it was bought.
+    /// Current value of this purchase, and the price move since it was bought.
     private func now(_ pnl: Double?) -> some View {
-        let move = price.flatMap { p in lot.costPerUnit > 0 ? p / lot.costPerUnit - 1 : nil }
+        let move = price.flatMap { p in lot.price > 0 ? p / lot.price - 1 : nil }
         return VStack(alignment: .trailing, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("Now").font(.caption).foregroundStyle(.secondary)
-                Text(Fmt.money(price.map { lot.shares * $0 })).font(.callout)
+                Text(Fmt.money(price.map { lot.quantity * $0 })).font(.callout)
             }
             HStack(spacing: 3) {
                 if let move, abs(move) > 1e-9 {
@@ -333,7 +335,7 @@ private struct LotRow: View {
             .foregroundStyle(Fmt.tint(move) ?? .secondary)
         }
         .frame(minWidth: 110, alignment: .trailing)
-        .help("Value now, and the price change since this buy")
+        .help("Value now, and the price change since this purchase")
     }
 }
 
@@ -363,7 +365,7 @@ private struct DateBadge: View {
     }
 }
 
-/// Tinted rounded box with this buy's signed P&L over its percentage.
+/// Tinted rounded box with this purchase's signed P&L over its percentage.
 private struct PnLPill: View {
     let pnl: Double?
     let percent: Double?
@@ -381,11 +383,12 @@ private struct PnLPill: View {
     }
 }
 
-/// One DCA plan: icon · schedule and size · next buy / status.
+/// One DCA plan: icon · schedule and size · next purchase / status.
 private struct DCARow: View {
     let plan: DCAPlan
-    /// Buys this plan has added so far.
-    let buys: Int
+    let isFund: Bool
+    /// Purchases this plan has added so far.
+    let purchases: Int
     let onEdit: () -> Void
 
     var body: some View {
@@ -395,7 +398,7 @@ private struct DCARow: View {
                 .foregroundStyle(plan.isPaused || plan.isFinished ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 3) {
-                Text(plan.summary).font(.body.weight(.semibold))
+                Text(plan.summary(isFund: isFund)).font(.body.weight(.semibold))
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -416,7 +419,7 @@ private struct DCARow: View {
     private var detail: String {
         var parts = ["Since \(Fmt.format(plan.start, .dateTime.year().month(.abbreviated).day()))"]
         if let end = plan.end { parts.append("until \(Fmt.format(end, .dateTime.year().month(.abbreviated).day()))") }
-        parts.append("\(buys) buy\(buys == 1 ? "" : "s")")
+        parts.append("\(purchases) purchase\(purchases == 1 ? "" : "s")")
         if plan.nonTradingDay == .skip { parts.append("skips holidays") }
         return parts.joined(separator: " · ")
     }

@@ -16,7 +16,7 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
     func holding(_ lots: [Lot]) -> Holding { Holding(code: "600000", market: .sh, lots: lots) }
 
     @Test func heldLotEarnsDailyMoves() {
-        let h = holding([Lot(date: day("2026-11-20"), costPerUnit: 10, amount: 1000)]) // 100 shares
+        let h = holding([Lot(date: day("2026-11-20"), price: 10, cost: 1000)]) // 100 shares
         let r = DailyPnL.compute(holdings: [h], bars: [h.symbol: bars], quotes: [h.symbol: quote],
                                  from: "2026-12-01", to: "2026-12-31")
         #expect(r.keys.sorted() == ["2026-12-01", "2026-12-02", "2026-12-03"])
@@ -30,7 +30,7 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
     }
 
     @Test func buyDayCountsCloseMinusCost() {
-        let h = holding([Lot(date: day("2026-12-02"), costPerUnit: 10.5, amount: 1050)]) // 100 shares
+        let h = holding([Lot(date: day("2026-12-02"), price: 10.5, cost: 1050)]) // 100 shares
         let r = DailyPnL.compute(holdings: [h], bars: [h.symbol: bars], quotes: [h.symbol: quote],
                                  from: "2026-12-01", to: "2026-12-31")
         #expect(r["2026-12-01"] == nil)
@@ -39,7 +39,7 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
     }
 
     @Test func weekendBuyStartsOnNextTradingDay() {
-        let h = holding([Lot(date: day("2026-11-29"), costPerUnit: 9, amount: 900)]) // Sunday
+        let h = holding([Lot(date: day("2026-11-29"), price: 9, cost: 900)]) // Sunday
         let r = DailyPnL.compute(holdings: [h], bars: [h.symbol: bars], quotes: [:],
                                  from: "2026-11-01", to: "2026-11-30")
         #expect(abs(r["2026-11-30"]! - 100) < 1e-9) // 100 × (10 − 9)
@@ -47,7 +47,7 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
 
     @Test func fundQuoteMatchingHistoryIsNotDoubleCounted() {
         let h = Holding(code: "110022", market: .fund,
-                        lots: [Lot(date: day("2026-11-01"), costPerUnit: 1, amount: 100)])
+                        lots: [Lot(date: day("2026-11-01"), price: 1, cost: 100)])
         let navs = [DailyBar(date: "2026-12-01", close: 1.0, changePercent: 0),
                     DailyBar(date: "2026-12-02", close: 1.1, changePercent: 0.1)]
         let q = Quote(symbol: "jj110022", name: "F", price: 1.1, changePercent: 0.1, time: "2026-12-02")
@@ -58,7 +58,7 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
     }
 
     @Test func percentsUseDayStartValue() {
-        let held = holding([Lot(date: day("2026-11-20"), costPerUnit: 10, amount: 1000)])
+        let held = holding([Lot(date: day("2026-11-20"), price: 10, cost: 1000)])
         let r = DailyPnL.byHolding(holdings: [held], bars: [held.symbol: bars], quotes: [held.symbol: quote],
                                    from: "2026-12-01", to: "2026-12-31")[held.id]!
         #expect(abs(r.days["2026-12-01"]!.percent! - 0.1) < 1e-9)
@@ -68,7 +68,7 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
         #expect(abs(r.month.base - 1000) < 1e-9)
         #expect(abs(r.month.percent! - 0.089) < 1e-9)
 
-        let bought = holding([Lot(date: day("2026-12-02"), costPerUnit: 10.5, amount: 1050)])
+        let bought = holding([Lot(date: day("2026-12-02"), price: 10.5, cost: 1050)])
         let b = DailyPnL.byHolding(holdings: [bought], bars: [bought.symbol: bars], quotes: [:],
                                    from: "2026-12-01", to: "2026-12-31")[bought.id]!
         #expect(abs(b.days["2026-12-02"]!.percent! - (9.9 - 10.5) / 10.5) < 1e-9)
@@ -76,11 +76,11 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
     }
 
     @Test func combineSumsHoldings() {
-        let a = holding([Lot(date: day("2026-11-20"), costPerUnit: 10, amount: 1000)])
-        let f = Holding(code: "110022", market: .fund, lots: [Lot(date: day("2026-11-01"), costPerUnit: 1, amount: 100)])
+        let a = holding([Lot(date: day("2026-11-20"), price: 10, cost: 1000)])
+        let f = Holding(code: "110022", market: .fund, lots: [Lot(date: day("2026-11-01"), price: 1, cost: 100)])
         let navs = [DailyBar(date: "2026-12-01", close: 1.0, changePercent: 0),
                     DailyBar(date: "2026-12-02", close: 1.1, changePercent: 0.1)]
-        let none = Holding(code: "000001", market: .sz, lots: [Lot(date: day("2026-11-01"), costPerUnit: 1, amount: 1)])
+        let none = Holding(code: "000001", market: .sz, lots: [Lot(date: day("2026-11-01"), price: 1, cost: 1)])
         let by = DailyPnL.byHolding(holdings: [a, f, none], bars: [a.symbol: bars, f.symbol: navs], quotes: [:],
                                     from: "2026-12-01", to: "2026-12-31")
         #expect(Set(by.keys) == [a.id, f.id])

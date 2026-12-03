@@ -10,13 +10,13 @@ struct PortfolioHeader: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 16) {
                 Metric(title: "Market Value", value: Fmt.money(total.marketValue),
-                       detail: "Invested \(Fmt.money(total.invested))")
+                       detail: "Cost basis \(Fmt.money(total.costBasis))")
                 Divider()
                 Metric(title: "Total P&L", value: Fmt.signed(total.pnl), valueColor: Fmt.color(total.pnl),
                        detail: Fmt.percent(total.pnlPercent), detailColor: Fmt.color(total.pnl))
                     .accessibilityIdentifier("totalPnL")
                 Divider()
-                Metric(title: "Today", value: Fmt.signed(total.dayChange), valueColor: Fmt.color(total.dayChange),
+                Metric(title: "Day P&L", value: Fmt.signed(total.dayChange), valueColor: Fmt.color(total.dayChange),
                        detail: Fmt.percent(total.dayChangePercent), detailColor: Fmt.color(total.dayChange))
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -25,7 +25,7 @@ struct PortfolioHeader: View {
                 CompactRow(title: "Market Value", value: Fmt.money(total.marketValue), detail: nil, color: .primary)
                 CompactRow(title: "Total P&L", value: Fmt.signed(total.pnl),
                            detail: Fmt.percent(total.pnlPercent), color: Fmt.color(total.pnl))
-                CompactRow(title: "Today", value: Fmt.signed(total.dayChange),
+                CompactRow(title: "Day P&L", value: Fmt.signed(total.dayChange),
                            detail: Fmt.percent(total.dayChangePercent), color: Fmt.color(total.dayChange))
             }
             .monospacedDigit()
