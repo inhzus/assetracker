@@ -80,6 +80,8 @@ final class UIState: ObservableObject {
     @Published var editingPlan: DCAEdit?
     @Published var pendingDelete: Holding.ID?
     @Published var dismissedError: String?
+    /// The last complete day's P&L, loaded while today's is still missing fund NAVs.
+    @Published var previousDay: PreviousDay?
     @Published var sortOrder = [KeyPathComparator(\HoldingRow.valueKey, order: .reverse)]
     /// Only column visibility is persisted. Saved widths went stale when the window or details panel changed
     /// size, leaving columns too narrow or pushed off-screen, so widths are recomputed on every launch.
@@ -213,6 +215,20 @@ struct ContentView: View {
         await DCARunner.run(store: store, history: history)
     }
 
+    /// Portfolio P&L for `day` from daily bars, the same math as that day's calendar cell.
+    private func loadPreviousDay(_ day: String?) async {
+        guard let day else { ui.previousDay = nil; return }
+        let from = DayKey.adding(-HistoryBook.lookbackDays, to: day)
+        var bars: [String: [DailyBar]] = [:]
+        for symbol in Set(store.holdings.map(\.symbol)) {
+            bars[symbol] = await history.history(symbol, from: from)
+        }
+        guard !Task.isCancelled else { return }
+        let summary = DailyPnL.combine(DailyPnL.byHolding(holdings: store.holdings, bars: bars, quotes: quotes.quotes,
+                                                          from: day, to: day).values)
+        ui.previousDay = summary.days[day].map { PreviousDay(day: day, entry: $0) }
+    }
+
     private var subtitle: String {
         if quotes.isLoading { return "Refreshing…" }
         if let d = quotes.lastUpdated { return "Updated \(d.formatted(date: .omitted, time: .shortened))" }
@@ -241,7 +257,12 @@ struct ContentView: View {
             let total = PnL.total(all.map(\.pnl))
             VStack(spacing: 0) {
                 VStack(spacing: 10) {
-                    PortfolioHeader(total: total, staleNAVs: StaleNAVs.find(all))
+                    let stale = StaleNAVs.find(all)
+                    PortfolioHeader(total: total, sessionDay: sessionDay(all), staleNAVs: stale,
+                                    previousDay: ui.previousDay)
+                        .task(id: "\(stale?.previous ?? "")|\(store.holdings.map(\.lots))|\(String(describing: quotes.lastUpdated))") {
+                            await loadPreviousDay(stale?.previous)
+                        }
                     if let err = quotes.lastError, err != ui.dismissedError {
                         ErrorBanner(message: err) { ui.dismissedError = err }
                     }

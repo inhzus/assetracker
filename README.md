@@ -21,7 +21,7 @@ the whole portfolio. Your data stays on your Mac in a single JSON file: there's 
 - **Live prices** from `qt.gtimg.cn`:
   - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
   - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
-- **Profit and loss** for each holding (market value, cost basis, P&L, P&L %, day P&L) and portfolio totals in a header.
+- **Profit and loss** for each holding (market value, cost basis, P&L, P&L %, day P&L) and portfolio totals in a header. The header's Day P&L shows which day it covers; while off-exchange funds are still awaiting today's NAV, the previous day's P&L is shown beneath it (matching that day in the calendar).
 - **Sortable holdings table** with a per-holding Day P&L column, plus optional Weight / Cost Basis / Quantity / Avg Cost columns.
 - **Details panel** with the holding's P&L, a price chart (purchase points and your average cost line) and every purchase behind it.
 - **P&L calendar** for the portfolio or one holding: days of a month, months of a year, or one cell per year since
