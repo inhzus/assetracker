@@ -20,6 +20,9 @@ public enum Market: String, Codable, CaseIterable, Sendable, Identifiable {
     public var quantityNoun: String { self == .fund ? "units" : "shares" }
     public var quantityTitle: String { self == .fund ? "Units" : "Shares" }
 
+    /// Exchange board lot (一手): stocks / ETFs trade in multiples of 100 shares; funds have no lot.
+    public var boardLot: Double? { self == .fund ? nil : 100 }
+
     /// Infer the exchange for a 6-digit stock/ETF code.
     public static func inferExchange(for code: String) -> Market {
         switch code.first {

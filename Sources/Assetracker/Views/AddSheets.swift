@@ -9,22 +9,36 @@ enum ProductKind: String, CaseIterable, Identifiable {
 
 final class LotForm: ObservableObject {
     @Published var price = ""
+    /// Total paid; entered for funds, which are bought by amount.
     @Published var amount = ""
+    /// Shares bought; entered for stocks / ETFs, which are bought by the share.
+    @Published var shares = ""
     @Published var date = Date.now
+    /// Funds are entered by amount, stocks / ETFs by shares.
+    @Published var isFund: Bool
     /// Preserved when editing so the stored lot is replaced, not duplicated.
     let id: UUID
 
-    init(lot: Lot? = nil) {
+    init(lot: Lot? = nil, isFund: Bool = false) {
         id = lot?.id ?? UUID()
+        self.isFund = isFund
         if let lot {
             price = Fmt.plain(lot.price)
             amount = Fmt.plain(lot.cost)
+            let q = lot.quantity
+            shares = Fmt.plain(abs(q - q.rounded()) < 1e-6 ? q.rounded() : q)
             date = lot.date
         }
     }
 
     var priceValue: Double? { Fmt.parse(price).flatMap { $0 > 0 ? $0 : nil } }
-    var amountValue: Double? { Fmt.parse(amount).flatMap { $0 > 0 ? $0 : nil } }
+    var sharesValue: Double? { Fmt.parse(shares).flatMap { $0 > 0 ? $0 : nil } }
+    /// Entered amount for funds; price × shares for stocks / ETFs.
+    var amountValue: Double? {
+        if isFund { return Fmt.parse(amount).flatMap { $0 > 0 ? $0 : nil } }
+        guard let p = priceValue, let n = sharesValue else { return nil }
+        return p * n
+    }
     var lot: Lot? {
         guard let p = priceValue, let a = amountValue else { return nil }
         return Lot(id: id, date: date, price: p, cost: a)
@@ -33,16 +47,24 @@ final class LotForm: ObservableObject {
 
 struct LotFields: View {
     @ObservedObject var form: LotForm
-    /// Fund NAVs have 4 decimals; stock prices 2. Only affects the placeholder.
-    var isFund = false
     var body: some View {
-        TextField(isFund ? "Price per unit" : "Price per share", text: $form.price, prompt: Text(isFund ? "e.g. 1.2345" : "e.g. 12.34"))
+        // Fund NAVs have 4 decimals; stock prices 2. Only affects the placeholder.
+        TextField(form.isFund ? "Price per unit" : "Price per share", text: $form.price,
+                  prompt: Text(form.isFund ? "e.g. 1.2345" : "e.g. 12.34"))
             .accessibilityIdentifier("costField")
-        TextField("Amount (¥)", text: $form.amount, prompt: Text("e.g. 10000"))
-            .accessibilityIdentifier("amountField")
-        LabeledContent(isFund ? "Units" : "Shares") {
-            Text(form.priceValue.flatMap { c in form.amountValue.map { Fmt.num($0 / c) } } ?? "—")
-                .monospacedDigit()
+        if form.isFund {
+            TextField("Amount (¥)", text: $form.amount, prompt: Text("e.g. 10000"))
+                .accessibilityIdentifier("amountField")
+            LabeledContent("Units") {
+                Text(form.priceValue.flatMap { c in form.amountValue.map { Fmt.num($0 / c) } } ?? "—")
+                    .monospacedDigit()
+            }
+        } else {
+            TextField("Shares", text: $form.shares, prompt: Text("e.g. 100"))
+                .accessibilityIdentifier("sharesField")
+            LabeledContent("Amount") {
+                Text(form.amountValue.map { Fmt.money($0) } ?? "—").monospacedDigit()
+            }
         }
         DatePicker("Purchase date", selection: $form.date, in: ...Date.now, displayedComponents: .date)
             .environment(\.locale, Fmt.locale)
@@ -134,10 +156,11 @@ struct AddHoldingSheet: View {
                     }
                 }
             }
-            Section("First purchase") { LotFields(form: form.lot, isFund: form.kind == .fund) }
+            Section("First purchase") { LotFields(form: form.lot) }
         }
         // LotForm is nested; forward its changes so validation re-evaluates.
         .onReceive(form.lot.objectWillChange) { form.objectWillChange.send() }
+        .onChange(of: form.kind, initial: true) { form.lot.isFund = form.kind == .fund }
         .task(id: form.codeValid ? form.market.rawValue + form.trimmedCode : "") {
             form.lookup = nil
             guard form.codeValid else { return }
@@ -198,7 +221,7 @@ struct LotSheet: View {
         self.isFund = isFund
         self.isEditing = initial != nil
         self.onSave = onSave
-        _form = StateObject(wrappedValue: LotForm(lot: initial))
+        _form = StateObject(wrappedValue: LotForm(lot: initial, isFund: isFund))
     }
 
     var body: some View {
@@ -206,7 +229,7 @@ struct LotSheet: View {
                       canSave: form.lot != nil, saveID: "saveLot") {
             if let lot = form.lot { onSave(lot) }
         } fields: {
-            LotFields(form: form, isFund: isFund)
+            LotFields(form: form)
         }
     }
 }
@@ -242,9 +265,10 @@ final class DCAForm: ObservableObject {
     /// Kept when editing so progress and purchases stay attached to the same plan.
     let original: DCAPlan?
 
-    init(plan: DCAPlan? = nil) {
+    init(plan: DCAPlan? = nil, isFund: Bool = false) {
         original = plan
-        guard let plan else { return }
+        // Stocks / ETFs are usually bought by the share.
+        guard let plan else { sizeKind = isFund ? .amount : .quantity; return }
         weekday = plan.weekday
         everyWeeks = plan.everyWeeks
         sizeKind = plan.sizeKind
@@ -279,7 +303,7 @@ struct DCASheet: View {
         self.title = title
         self.isFund = isFund
         self.onSave = onSave
-        _form = StateObject(wrappedValue: DCAForm(plan: initial))
+        _form = StateObject(wrappedValue: DCAForm(plan: initial, isFund: isFund))
     }
 
     var body: some View {
@@ -302,8 +326,13 @@ struct DCASheet: View {
                 }
                 .accessibilityIdentifier("planWeekday")
                 Picker("Buy by", selection: $form.sizeKind) {
-                    Text("Amount (¥)").tag(DCAPlan.SizeKind.amount)
-                    Text(isFund ? "Units" : "Shares").tag(DCAPlan.SizeKind.quantity)
+                    if isFund {
+                        Text("Amount (¥)").tag(DCAPlan.SizeKind.amount)
+                        Text("Units").tag(DCAPlan.SizeKind.quantity)
+                    } else {
+                        Text("Shares").tag(DCAPlan.SizeKind.quantity)
+                        Text("Amount (¥)").tag(DCAPlan.SizeKind.amount)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("planSizeKind")
@@ -342,6 +371,8 @@ struct DCASheet: View {
             return form.hasEnd && form.sizeValue != nil ? "The end date is before the start." : "Purchases use each day's closing price\(isFund ? " (NAV)" : "")."
         }
         let next = plan.nextDay.map { "next \(Fmt.dayTitle($0))" } ?? "no more purchases"
-        return "\(plan.summary(isFund: isFund)) · \(next). Purchases are added once the day's close\(isFund ? " (NAV)" : "") is out."
+        let lots = !isFund && plan.sizeKind == .amount
+            ? " Buys whole 100-share lots up to \(Fmt.money(plan.size)); skipped when one lot costs more." : ""
+        return "\(plan.summary(isFund: isFund)) · \(next). Purchases are added once the day's close\(isFund ? " (NAV)" : "") is out.\(lots)"
     }
 }

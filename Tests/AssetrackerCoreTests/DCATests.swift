@@ -53,6 +53,28 @@ private func days(_ lots: [Lot]) -> [String] { lots.map { DayKey.key($0.date) } 
         #expect(byUnits.lots.allSatisfy { $0.cost == 250 && abs($0.quantity - 100) < 1e-9 && $0.planID == plan.id })
     }
 
+    @Test func stockAmountBuysWholeBoardLots() {
+        let plan = DCAPlan(weekday: 6, size: 500, start: "2026-11-01")
+        func run(_ close: Double, _ size: Double = 500) -> (lots: [Lot], processedThrough: String) {
+            var p = plan
+            p.size = size
+            return p.run(bars: bars("2026-11-02", "2026-11-30", close: close), boardLot: 100)
+        }
+        // ¥500 at 2.50 → exactly 200 shares.
+        #expect(run(2.5).lots.allSatisfy { abs($0.quantity - 200) < 1e-9 && abs($0.cost - 500) < 1e-9 })
+        // ¥500 at 3.00 → 100 shares (200 would be ¥600), costing ¥300.
+        #expect(run(3).lots.allSatisfy { abs($0.quantity - 100) < 1e-9 && abs($0.cost - 300) < 1e-9 })
+        // ¥1000 at 10.00 → exactly one lot.
+        #expect(run(10, 1000).lots.allSatisfy { abs($0.quantity - 100) < 1e-9 })
+        // ¥500 at 6.00: one lot costs ¥600, so nothing is bought, but the days still count as handled.
+        let none = run(6)
+        #expect(none.lots.isEmpty)
+        #expect(none.processedThrough == "2026-11-27")
+        // Funds (no board lot) keep the exact amount.
+        #expect(plan.run(bars: bars("2026-11-02", "2026-11-30", close: 3)).lots.allSatisfy { $0.cost == 500 })
+        #expect(Market.sh.boardLot == 100 && Market.fund.boardLot == nil)
+    }
+
     @Test func holidayBuysNextTradingDayOrSkips() {
         let b = bars("2026-11-02", "2026-11-30", closed: ["2026-11-13", "2026-11-16"])
         let next = DCAPlan(weekday: 6, size: 500, start: "2026-11-01").run(bars: b)

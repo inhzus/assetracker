@@ -16,8 +16,8 @@ the whole portfolio. Your data stays on your Mac in a single JSON file: there's 
 
 ## Features
 
-- **Record purchases**: enter the price per share (or unit) and the amount paid (CNY). The quantity is calculated for you. You can edit or delete a purchase later.
-- **DCA (定投, dollar-cost averaging)**: buy every week or every other week on a chosen weekday, by a fixed amount or a fixed number of shares / units. Due purchases are added automatically at that day's close (or NAV). On holidays the plan buys on the next trading day or skips that period, as you choose. A start date in the past fills in the purchases since then.
+- **Record purchases**: for stocks / ETFs enter the price per share and the number of shares; for funds, the price per unit and the amount paid (CNY). The rest is calculated for you. You can edit or delete a purchase later.
+- **DCA (定投, dollar-cost averaging)**: buy every week or every other week on a chosen weekday, by a fixed amount or a fixed number of shares / units. Due purchases are added automatically at that day's close (or NAV). On holidays the plan buys on the next trading day or skips that period, as you choose. A start date in the past fills in the purchases since then. For stocks / ETFs, a fixed amount buys the most whole 100-share lots that fit, and nothing if one lot costs more.
 - **Live prices** from `qt.gtimg.cn`:
   - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
   - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
@@ -69,7 +69,7 @@ inferred from the code and you can override it:
 | 0, 1, 2, 3 | Shenzhen (SZ) |
 | 4, 8 | Beijing (BJ) |
 
-**Amount** is the money you paid for a purchase, in CNY: quantity = amount ÷ price. Stocks and ETFs are counted in shares, funds in units. A holding's **cost basis** is the sum of its purchase amounts.
+**Amount** is the money you paid for a purchase, in CNY: amount = price × quantity. Stocks and ETFs are counted in shares, funds in units. A holding's **cost basis** is the sum of its purchase amounts.
 
 ## Your data
 

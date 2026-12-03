@@ -89,7 +89,10 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
     /// A day with a bar buys at its close. A day without a bar but with a later one wasn't a trading day: it is
     /// skipped or bought at the next trading day's close, per `nonTradingDay`. A day with no bar on or after it
     /// yet (today, the future, a fund NAV not published yet) stops the run; it stays pending for next time.
-    public func run(bars: [DailyBar]) -> (lots: [Lot], processedThrough: String) {
+    ///
+    /// With a `boardLot` (stocks / ETFs), an amount-sized purchase buys the most whole lots that fit in the amount;
+    /// a day where one lot costs more than the amount is handled but buys nothing.
+    public func run(bars: [DailyBar], boardLot: Double? = nil) -> (lots: [Lot], processedThrough: String) {
         guard let last = bars.last?.date else { return ([], processedThrough) }
         var lots: [Lot] = []
         var cursor = processedThrough
@@ -99,16 +102,27 @@ public struct DCAPlan: Codable, Identifiable, Hashable, Sendable {
             guard i < bars.count else { break }
             let bar = bars[i]
             if bar.date == day || nonTradingDay == .nextTradingDay {
-                if let lot = lot(at: bar) { lots.append(lot) }
+                if let lot = lot(at: bar, boardLot: boardLot) { lots.append(lot) }
             }
             cursor = day
         }
         return (lots, cursor)
     }
 
-    private func lot(at bar: DailyBar) -> Lot? {
+    private func lot(at bar: DailyBar, boardLot: Double?) -> Lot? {
         guard bar.close > 0, size > 0, let day = DayKey.date(bar.date) else { return nil }
-        let cost = sizeKind == .amount ? size : size * bar.close
+        let cost: Double
+        switch (sizeKind, boardLot) {
+        case (.quantity, _):
+            cost = size * bar.close
+        case (.amount, let lot?) where lot > 0:
+            // Tolerance so e.g. ¥1000 at 10.00 is exactly one lot despite floating-point error.
+            let shares = (size / (bar.close * lot) + 1e-9).rounded(.down) * lot
+            guard shares > 0 else { return nil }
+            cost = shares * bar.close
+        case (.amount, _):
+            cost = size
+        }
         // Dated at the 15:00 close, China time.
         return Lot(date: day.addingTimeInterval(15 * 3600), price: bar.close, cost: cost, planID: id)
     }
@@ -124,7 +138,7 @@ public enum DCARunner {
                   from < DayKey.key(.now) else { continue }
             let bars = await history.history(holding.symbol, from: from)
             for plan in active {
-                let (lots, cursor) = plan.run(bars: bars)
+                let (lots, cursor) = plan.run(bars: bars, boardLot: holding.market.boardLot)
                 guard cursor != plan.processedThrough else { continue }
                 store.applyPlanRun(holdingID: holding.id, planID: plan.id, lots: lots,
                                    from: plan.processedThrough, to: cursor)
