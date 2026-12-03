@@ -1,24 +1,96 @@
-# Assetracker
+<p align="center">
+  <img src="assets/AppIcon.svg" width="128" height="128" alt="Assetracker icon">
+</p>
 
-A macOS app for tracking Chinese stocks / ETFs / off-exchange funds: record buys (cost per unit + total amount) and see per-holding and total P&L, priced live from Tencent's `qt.gtimg.cn` quote API.
+<h1 align="center">Assetracker</h1>
 
-Requires **macOS 27** or later.
+<p align="center">
+  A native macOS app for tracking your Chinese stock, ETF and mutual fund holdings, with live profit &amp; loss.
+</p>
 
-## Build & run (Command Line Tools only, no Xcode needed)
+---
+
+Assetracker keeps a record of every buy you make (cost per unit and amount invested). It prices your
+holdings live from Tencent's public quote service and shows profit and loss for each holding and for
+the whole portfolio. Your data stays on your Mac in a single JSON file: there's no account and no server.
+
+## Features
+
+- **Record buys**: enter the cost per unit and the amount spent (CNY). Units are calculated for you. You can edit or delete a buy later.
+- **Live prices** from `qt.gtimg.cn`:
+  - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
+  - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
+- **Profit and loss** for each holding (market value, P&L, P&L %, day change) and portfolio totals in a header.
+- **Sortable holdings table** with optional Invested / Units / Avg Cost columns.
+- **Inspector** that lists every buy behind the selected holding.
+
+## Requirements
+
+- macOS 27 or later
+- Swift 6.4 toolchain. The Xcode Command Line Tools are enough; you don't need full Xcode.
+
+## Install
+
+There are no prebuilt releases yet. To build from source:
 
 ```sh
-./scripts/bundle.sh && open build/Assetracker.app
-./scripts/test.sh          # unit tests (Swift Testing)
+git clone https://github.com/inhzus/assetracker.git
+cd assetracker
+./scripts/bundle.sh
+open build/Assetracker.app
 ```
 
-Data lives in `~/Library/Application Support/Assetracker/portfolio.json`
-(override with `ASSETRACKER_DATA=/path/file.json`, e.g. `open --env ASSETRACKER_DATA=... build/Assetracker.app`).
+To install it, drag `build/Assetracker.app` into `/Applications`.
 
-## Notes
-- **Amount** is the money you spent (CNY); units = amount / cost per unit.
-- Pick **Stock / ETF** or **Fund (场外)** when adding: 6-digit codes overlap (e.g. `000001`). Stock exchange is inferred from the code (6/5/9 → SH, 0/1/2/3 → SZ, 4/8 → BJ) and can be overridden.
-- Prices refresh on launch, when holdings change, and with ⌘R. Funds use the latest published unit NAV.
-- Select a holding to open the inspector (⌥⌘I toggles it). Double-click a buy (or right-click → Edit…) to edit it.
-- Click column headers to sort; right-click the header to show Invested / Units / Avg Cost columns.
-- The app icon is `assets/AppIcon.svg`; `bundle.sh` renders it to `.icns` via `scripts/make-icon.swift` (AppKit + `iconutil`).
-- SwiftUI's `@State` macro plugin isn't shipped with Command Line Tools, so views use `@StateObject`.
+## Usage
+
+| Action | How |
+| --- | --- |
+| Add a holding | ⌘N, or the **+** toolbar button |
+| Refresh prices | ⌘R. Prices also refresh on launch and whenever holdings change |
+| Show / hide the inspector | ⌥⌘I, or select a holding |
+| Edit a buy | Double-click it in the inspector, or right-click → **Edit…** |
+| Sort | Click a column header |
+| Show more columns | Right-click the table header |
+
+**Stock / ETF vs Fund (场外).** Choose the type when you add a holding, because 6-digit codes can
+overlap (for example, `000001` is both a Shenzhen stock and a fund). For stocks, the exchange is
+inferred from the code and you can override it:
+
+| First digit | Exchange |
+| --- | --- |
+| 6, 5, 9 | Shanghai (SH) |
+| 0, 1, 2, 3 | Shenzhen (SZ) |
+| 4, 8 | Beijing (BJ) |
+
+**Amount** is the money you spent on a buy, in CNY: units = amount ÷ cost per unit.
+
+## Your data
+
+Your portfolio is stored at:
+
+```
+~/Library/Application Support/Assetracker/portfolio.json
+```
+
+To use a different file, set `ASSETRACKER_DATA`:
+
+```sh
+open --env ASSETRACKER_DATA=/path/to/portfolio.json build/Assetracker.app
+```
+
+To back up your portfolio, copy that file.
+
+## Disclaimer
+
+Assetracker is a personal bookkeeping tool, not financial advice. Prices come from an unofficial
+third-party endpoint (`qt.gtimg.cn`). They may be delayed, incomplete or unavailable, and the endpoint
+could change without notice. Always check figures against your broker.
+
+## Contributing
+
+To build, test and work on the code, see [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
