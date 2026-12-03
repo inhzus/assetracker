@@ -276,7 +276,7 @@ private struct LotRow: View {
     }
 }
 
-/// Calendar-style tile: "DEC / 3 / 2025".
+/// Calendar-style tile: "DEC 3 / 2025".
 private struct DateBadge: View {
     let date: Date
     var body: some View {
@@ -286,13 +286,15 @@ private struct DateBadge: View {
             f.timeZone = DayKey.calendar.timeZone
             return date.formatted(f)
         }
-        VStack(spacing: 0) {
-            Text(s(.dateTime.month(.abbreviated)).uppercased())
-                .font(.caption2.weight(.semibold)).foregroundStyle(.red)
-            Text(s(.dateTime.day())).font(.title3.weight(.semibold))
+        VStack(spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(s(.dateTime.month(.abbreviated)).uppercased())
+                    .font(.caption2.weight(.semibold)).foregroundStyle(.red)
+                Text(s(.dateTime.day())).font(.callout.weight(.semibold))
+            }
             Text(s(.dateTime.year())).font(.caption2).foregroundStyle(.tertiary)
         }
-        .frame(width: 44)
+        .frame(width: 56)
         .padding(.vertical, 4)
         .background(.background.opacity(0.7), in: .rect(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))

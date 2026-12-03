@@ -77,7 +77,7 @@ struct ContentView: View {
     @Environment(QuoteBook.self) private var quotes
     @StateObject private var ui = UIState()
     /// Details panel's share of the holdings area width.
-    @AppStorage("detailsFraction") private var detailsFraction = 0.62
+    @AppStorage("detailsFraction") private var detailsFraction = 0.45
 
     /// Keeps the list at least 360pt and the details panel at least 460pt (the list gives way first).
     private func clampedDetailsWidth(_ width: Double, total: Double) -> Double {
@@ -182,7 +182,7 @@ struct ContentView: View {
                     // toolbar never re-lays out when switching tabs.
                     // Details panel lives inside the Holdings content (not a window inspector), so the
                     // toolbar never re-lays out when switching tabs. HSplitView ignores ideal widths, so the split is
-                    // a plain HStack sized by a remembered fraction (default ~2/3, leaving the list room for its default columns) with a draggable divider.
+                    // a plain HStack sized by a remembered fraction (default a bit under half) with a draggable divider.
                     GeometryReader { geo in
                         let w = geo.size.width
                         let detailsWidth = clampedDetailsWidth(w * detailsFraction, total: w)
