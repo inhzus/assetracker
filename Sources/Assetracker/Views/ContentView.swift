@@ -75,13 +75,6 @@ struct ContentView: View {
             .navigationTitle("Assetracker")
             .navigationSubtitle(subtitle)
             .searchable(text: $ui.search, prompt: "Name or code")
-            // No inspector in Calendar mode; showInspector keeps the Holdings-mode state.
-            .inspector(isPresented: Binding(
-                get: { ui.mode == .holdings && ui.showInspector },
-                set: { if ui.mode == .holdings { ui.showInspector = $0 } })) {
-                inspector(all)
-                    .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
-            }
             .toolbar { toolbar }
             .environmentObject(ui)
             .sheet(isPresented: $ui.showAddHolding) {
@@ -159,13 +152,22 @@ struct ContentView: View {
                 .padding(.bottom, 10)
                 switch ui.mode {
                 case .holdings:
-                    HoldingListView(rows: rows,
-                                    onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
-                                    onCopyCode: copyCode,
-                                    onDelete: { ui.pendingDelete = $0 })
-                        .overlay {
-                            if rows.isEmpty { ContentUnavailableView.search(text: q) }
+                    // Details panel lives inside the Holdings content (not a window inspector), so the
+                    // toolbar never re-lays out when switching tabs.
+                    HSplitView {
+                        HoldingListView(rows: rows,
+                                        onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
+                                        onCopyCode: copyCode,
+                                        onDelete: { ui.pendingDelete = $0 })
+                            .overlay {
+                                if rows.isEmpty { ContentUnavailableView.search(text: q) }
+                            }
+                            .frame(minWidth: 380)
+                        if ui.showInspector {
+                            inspector(all)
+                                .frame(minWidth: 280, idealWidth: 320, maxWidth: 420)
                         }
+                    }
                 case .calendar:
                     Divider()
                     MonthPnLView()
@@ -190,13 +192,7 @@ struct ContentView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            // Switch without animation: otherwise the inspector slides in/out and the table/calendar
-            // re-lays out on every frame, which makes the switch feel sluggish.
-            Picker("View", selection: Binding(get: { ui.mode }, set: { mode in
-                var t = Transaction()
-                t.disablesAnimations = true
-                withTransaction(t) { ui.mode = mode }
-            })) {
+            Picker("View", selection: $ui.mode) {
                 ForEach(MainMode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -218,8 +214,7 @@ struct ContentView: View {
                 .help("Add a stock or fund (⌘N)")
                 .accessibilityIdentifier("addHolding")
         }
-        // Kept in the toolbar (disabled) in Calendar mode: adding/removing items rebuilds the
-        // NSToolbar and shifts the centered mode picker.
+        // Kept in the toolbar (disabled) in Calendar mode so the toolbar layout never changes.
         ToolbarSpacer(.fixed)
         ToolbarItem {
             Button { ui.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }

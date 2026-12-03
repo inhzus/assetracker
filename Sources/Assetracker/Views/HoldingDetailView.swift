@@ -1,7 +1,7 @@
 import SwiftUI
 import AssetrackerCore
 
-/// Inspector content for one holding: quote, position summary, and its buys.
+/// Details panel content for one holding: quote, position summary, and its buys.
 struct HoldingDetailView: View {
     @Environment(PortfolioStore.self) private var store
     let row: HoldingRow
