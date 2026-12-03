@@ -27,7 +27,7 @@ Sources/
     SQLite.swift          #   thin wrapper over the SDK's SQLite3 module
   Assetracker/            # SwiftUI app (executable target)
     App.swift             #   @main, menu commands (⌘R)
-    Views/                #   ContentView, holdings table, month P&L calendar (portfolio or per holding), details panel, sheets
+    Views/                #   ContentView, holdings table, P&L calendar by month / year / all years (portfolio or per holding), details panel, sheets
 Tests/
   AssetrackerCoreTests/   # Swift Testing tests for P&L, quotes, cache, history, daily P&L
 scripts/

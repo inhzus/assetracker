@@ -91,4 +91,40 @@ private func day(_ k: String, hour: Double = 10) -> Date { DayKey.date(k)!.addin
         #expect(abs(d.percent! - (-100.0 / 1200)) < 1e-9)
         #expect(abs(total.month.pnl - (by[a.id]!.month.pnl + by[f.id]!.month.pnl)) < 1e-9)
     }
+
+    @Test func monthBucketsSumDaysAgainstMonthStartValue() {
+        let held = holding([Lot(date: day("2026-11-20"), price: 10, cost: 1000)])
+        let r = DailyPnL.byHolding(holdings: [held], bars: [held.symbol: bars], quotes: [held.symbol: quote],
+                                   from: "2026-11-01", to: "2026-12-31", by: .month)[held.id]!
+        #expect(r.days.keys.sorted() == ["2026-11-01", "2026-12-01"])
+        // November: the purchase day, close 10 vs cost 10.
+        #expect(abs(r.days["2026-11-01"]!.pnl) < 1e-9)
+        #expect(abs(r.days["2026-11-01"]!.base - 1000) < 1e-9)
+        // December: 10 → 10.89 against the 11-30 close value.
+        #expect(abs(r.days["2026-12-01"]!.pnl - 89) < 1e-9)
+        #expect(abs(r.days["2026-12-01"]!.base - 1000) < 1e-9)
+        #expect(abs(r.month.base - 1000) < 1e-9)
+
+        let bought = holding([Lot(date: day("2026-12-02"), price: 10.5, cost: 1050)])
+        let b = DailyPnL.byHolding(holdings: [bought], bars: [bought.symbol: bars], quotes: [bought.symbol: quote],
+                                   from: "2026-11-01", to: "2026-12-31", by: .month)[bought.id]!
+        #expect(b.days.keys.sorted() == ["2026-12-01"])
+        #expect(abs(b.days["2026-12-01"]!.pnl - (100 * (9.9 - 10.5) + 99)) < 1e-9)
+        #expect(abs(b.days["2026-12-01"]!.base - 1050) < 1e-9)
+    }
+
+    @Test func yearBucketsSplitAtYearBoundary() {
+        let bars = [DailyBar(date: "2026-12-30", close: 10, changePercent: 0),
+                    DailyBar(date: "2026-12-31", close: 11, changePercent: 0.1),
+                    DailyBar(date: "2027-01-04", close: 12.1, changePercent: 0.1)]
+        let h = holding([Lot(date: day("2026-12-01"), price: 10, cost: 1000)])
+        let r = DailyPnL.byHolding(holdings: [h], bars: [h.symbol: bars], quotes: [:],
+                                   from: "2026-01-01", to: "2027-12-31", by: .year)[h.id]!
+        #expect(r.days.keys.sorted() == ["2026-01-01", "2027-01-01"])
+        #expect(abs(r.days["2026-01-01"]!.pnl - 100) < 1e-9)
+        #expect(abs(r.days["2026-01-01"]!.base - 1000) < 1e-9)
+        #expect(abs(r.days["2027-01-01"]!.pnl - 110) < 1e-9)
+        #expect(abs(r.days["2027-01-01"]!.base - 1100) < 1e-9)
+        #expect(abs(r.month.pnl - 210) < 1e-9)
+    }
 }

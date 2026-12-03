@@ -22,6 +22,35 @@ enum MainMode: String, CaseIterable, Identifiable {
     var title: String { self == .holdings ? "Holdings" : "Calendar" }
 }
 
+/// The calendar's zoom level: days of a month, months of a year, or every year since the first purchase.
+enum CalendarZoom: String, CaseIterable, Identifiable {
+    case month, year, all
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .month: "Month"
+        case .year: "Year"
+        case .all: "All"
+        }
+    }
+    /// How the shown period is split into cells.
+    var granularity: DailyPnL.Granularity {
+        switch self {
+        case .month: .day
+        case .year: .month
+        case .all: .year
+        }
+    }
+    /// One cell's period: "day", "month" or "year".
+    var cellUnit: String {
+        switch self {
+        case .month: "day"
+        case .year: "month"
+        case .all: "year"
+        }
+    }
+}
+
 final class UIState: ObservableObject {
     @Published var mode: MainMode {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey) }
@@ -35,6 +64,9 @@ final class UIState: ObservableObject {
     }
     /// Holding shown in the calendar; nil = whole portfolio (the default).
     @Published var calendarScope: Holding.ID?
+    @Published var calendarZoom: CalendarZoom {
+        didSet { UserDefaults.standard.set(calendarZoom.rawValue, forKey: Self.zoomKey) }
+    }
     /// Persisted so a selected row and its details panel agree across launches.
     @Published var showInspector: Bool {
         didSet { UserDefaults.standard.set(showInspector, forKey: Self.inspectorKey) }
@@ -66,11 +98,13 @@ final class UIState: ObservableObject {
 
     private static let columnsKey = "holdingsTableColumnVisibility"
     private static let modeKey = "mainMode"
+    private static let zoomKey = "calendarZoom"
     private static let inspectorKey = "showInspector"
 
     init() {
         showInspector = UserDefaults.standard.object(forKey: Self.inspectorKey) as? Bool ?? true
         mode = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(MainMode.init(rawValue:)) ?? .holdings
+        calendarZoom = UserDefaults.standard.string(forKey: Self.zoomKey).flatMap(CalendarZoom.init(rawValue:)) ?? .month
         var columns = TableColumnCustomization<HoldingRow>()
         let saved = UserDefaults.standard.dictionary(forKey: Self.columnsKey) as? [String: Bool] ?? [:]
         for (id, visible) in saved { columns[visibility: id] = visible ? .visible : .hidden }

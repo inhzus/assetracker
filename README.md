@@ -24,7 +24,8 @@ the whole portfolio. Your data stays on your Mac in a single JSON file: there's 
 - **Profit and loss** for each holding (market value, cost basis, P&L, P&L %, day P&L) and portfolio totals in a header.
 - **Sortable holdings table** with a per-holding Day P&L column, plus optional Weight / Cost Basis / Quantity / Avg Cost columns.
 - **Details panel** with the holding's P&L, a price chart (purchase points and your average cost line) and every purchase behind it.
-- **Daily P&L calendar** for the portfolio or one holding; browse earlier months with ⌘← / ⌘→.
+- **P&L calendar** for the portfolio or one holding: days of a month, months of a year, or one cell per year since
+  the first purchase. Double-click a month or year to open it; browse earlier months or years with ⌘← / ⌘→.
 - **Code lookup** when adding a holding, so you can check the name before saving.
 
 ## Requirements
@@ -55,7 +56,7 @@ To install it, drag `build/Assetracker.app` into `/Applications`.
 | Edit a purchase | Double-click it in the details panel, or right-click → **Edit…** |
 | Add a DCA plan | **DCA…** above a holding's purchases, or ⋯ → **Add DCA…** |
 | Edit / pause / delete a DCA plan | Double-click it, or right-click it in **DCA** |
-| Previous / next month (Calendar) | ⌘← / ⌘→ |
+| Previous / next month or year (Calendar) | ⌘← / ⌘→ |
 | Sort | Click a column header |
 | Show more columns | Right-click the table header |
 

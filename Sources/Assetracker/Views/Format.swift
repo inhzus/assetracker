@@ -16,6 +16,28 @@ enum Fmt {
     }
     /// "December 2026"
     static func monthTitle(_ key: String) -> String { format(key, .dateTime.year().month(.wide)) }
+    /// "Dec 2026"
+    static func shortMonth(_ key: String) -> String { format(key, .dateTime.year().month(.abbreviated)) }
+    /// "Dec"
+    static func monthName(_ key: String) -> String { format(key, .dateTime.month(.abbreviated)) }
+    /// "2026"
+    static func year(_ key: String) -> String { String(key.prefix(4)) }
+    /// A calendar cell's period, compact: "Dec 3", "Dec 2026" or "2026".
+    static func bucket(_ key: String, _ g: DailyPnL.Granularity) -> String {
+        switch g {
+        case .day: shortDay(key)
+        case .month: shortMonth(key)
+        case .year: year(key)
+        }
+    }
+    /// A calendar cell's period as a heading: "Thu, Dec 3", "December 2026" or "2026".
+    static func bucketTitle(_ key: String, _ g: DailyPnL.Granularity) -> String {
+        switch g {
+        case .day: dayTitle(key)
+        case .month: monthTitle(key)
+        case .year: year(key)
+        }
+    }
     /// "Dec 3"
     static func shortDay(_ key: String) -> String { format(key, .dateTime.month(.abbreviated).day()) }
     /// "Thu, Dec 3"

@@ -21,9 +21,25 @@ public enum DailyPnL {
         }
     }
 
-    /// Daily entries keyed by day key, plus the whole range as one entry.
+    /// How `byHolding` buckets trading days.
+    public enum Granularity: Sendable {
+        case day, month, year
+
+        /// The bucket a day key falls in, as the bucket's first day key.
+        public func key(_ day: String) -> String {
+            switch self {
+            case .day: day
+            case .month: DayKey.monthStart(day)
+            case .year: DayKey.yearStart(day)
+            }
+        }
+    }
+
+    /// Entries per bucket (keyed by the bucket's first day key), plus the whole range as one entry.
     public struct Summary: Equatable, Sendable {
+        /// Per day, month or year, depending on the granularity it was computed with.
         public var days: [String: Entry]
+        /// The whole range.
         public var month: Entry
 
         public init(days: [String: Entry] = [:], month: Entry = Entry()) {
@@ -38,8 +54,11 @@ public enum DailyPnL {
     /// later trading day counts the day's move, `quantity × close × r / (1 + r)`, against the previous close value
     /// `quantity × close / (1 + r)` (same formula as `PnL.dayChange`). The quote fills in its own day when history
     /// doesn't have that day yet (today). The range entry's base is each lot's base on its first day in range.
+    ///
+    /// With a coarser granularity, days are summed into month or year buckets; a bucket's base is each lot's base
+    /// on its first trading day in that bucket, so its percent is measured against the value at the bucket's start.
     public static func byHolding(holdings: [Holding], bars: [String: [DailyBar]], quotes: [String: Quote],
-                                 from: String, to: String) -> [UUID: Summary] {
+                                 from: String, to: String, by granularity: Granularity = .day) -> [UUID: Summary] {
         var result: [UUID: Summary] = [:]
         for h in holdings where !h.lots.isEmpty {
             let series = Self.series(bars[h.symbol] ?? [], quote: quotes[h.symbol])
@@ -50,6 +69,7 @@ public enum DailyPnL {
                 let purchaseDay = DayKey.key(lot.date)
                 guard let first = dates.firstIndex(where: { $0 >= purchaseDay }) else { continue }
                 var seenInRange = false
+                var lastBucket: String?
                 for i in first..<series.count {
                     let bar = series[i]
                     guard bar.date >= from, bar.date <= to else { continue }
@@ -62,7 +82,12 @@ public enum DailyPnL {
                     } else {
                         entry = Entry()
                     }
-                    summary.days[bar.date, default: Entry()] += entry
+                    let bucket = granularity.key(bar.date)
+                    summary.days[bucket, default: Entry()].pnl += entry.pnl
+                    if bucket != lastBucket {
+                        summary.days[bucket, default: Entry()].base += entry.base
+                        lastBucket = bucket
+                    }
                     summary.month.pnl += entry.pnl
                     if !seenInRange {
                         summary.month.base += entry.base

@@ -51,6 +51,10 @@ public enum DayKey {
         return adding(-1, to: Self.key(next))
     }
 
+    public static func yearStart(_ key: String) -> String { String(key.prefix(4)) + "-01-01" }
+
+    public static func yearEnd(_ key: String) -> String { String(key.prefix(4)) + "-12-31" }
+
     /// Every day key from `from` through `to`, inclusive.
     public static func range(_ from: String, _ to: String) -> [String] {
         var out: [String] = []
