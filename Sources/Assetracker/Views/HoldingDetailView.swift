@@ -1,88 +1,51 @@
 import SwiftUI
 import AssetrackerCore
 
-/// Details panel content for one holding: quote, position summary, and its buys.
+/// Details panel content for one holding: quote, position summary, price chart and its buys.
+/// Everything scrolls together, with the position numbers above the chart so they're visible without scrolling.
 struct HoldingDetailView: View {
     @Environment(PortfolioStore.self) private var store
     let row: HoldingRow
-    /// Portfolio market value, for the weight row.
+    /// Portfolio market value, for the weight stat.
     let totalValue: Double
     let onAddLot: () -> Void
     let onEditLot: (Lot) -> Void
     let onCopyCode: () -> Void
     let onDelete: () -> Void
 
+    @StateObject private var local = LocalState()
+    private final class LocalState: ObservableObject {
+        @Published var pendingDelete: Lot?
+    }
+
     private var holding: Holding { row.holding }
 
     var body: some View {
-        let p = row.pnl
-        VStack(spacing: 0) {
-            header
-            Form {
-                Section("Price") {
-                    PriceChartView(holding: holding, quote: row.quote, avgCost: p.shares > 0 ? p.avgCost : nil)
-                }
-
-                Section("Position") {
-                    LabeledContent("Market value", value: Fmt.money(p.marketValue))
-                    LabeledContent("Invested", value: Fmt.money(p.invested))
-                    LabeledContent("Units", value: Fmt.num(p.shares))
-                    LabeledContent("Avg cost", value: Fmt.num(p.avgCost, digits: 4))
-                    if totalValue > 0, let mv = p.marketValue {
-                        LabeledContent("Weight", value: Fmt.share(mv / totalValue))
-                    }
-                }
-                .monospacedDigit()
-
-                Section {
-                    ForEach(holding.lots.sorted { $0.date > $1.date }) { lot in
-                        LotRow(lot: lot, price: p.price, digits: row.priceDigits)
-                            .contentShape(.rect)
-                            .onTapGesture(count: 2) { onEditLot(lot) }
-                            .contextMenu {
-                                Button("Edit…", systemImage: "pencil") { onEditLot(lot) }
-                                Button("Delete", systemImage: "trash", role: .destructive) {
-                                    store.removeLot(lot.id, from: holding.id)
-                                }
-                            }
-                    }
-                } header: {
-                    Text("Buys (\(holding.lots.count))")
-                } footer: {
-                    Text("Double-click a buy to edit it.").font(.caption).foregroundStyle(.tertiary)
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                stats
+                chart
+                buys
             }
-            .formStyle(.grouped)
-            Divider()
-            HStack {
-                Button("Add Buy…", systemImage: "plus", action: onAddLot)
-                    .accessibilityIdentifier("addLot")
-                Spacer()
-            }
-            .padding(10)
+            .padding(16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .confirmationDialog(
+            "Delete this buy?",
+            isPresented: Binding(get: { local.pendingDelete != nil }, set: { if !$0 { local.pendingDelete = nil } }),
+            presenting: local.pendingDelete
+        ) { lot in
+            Button("Delete", role: .destructive) { store.removeLot(lot.id, from: holding.id) }
+        } message: { lot in
+            Text("\(Fmt.date(lot.date)) · \(Fmt.money(lot.amount)). This can't be undone.")
+        }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(row.name).font(.title2.bold()).lineLimit(2)
-                    HStack(spacing: 6) {
-                        Text(holding.symbol.uppercased())
-                            .font(.caption.monospaced().weight(.medium))
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(.quaternary, in: Capsule())
-                        Text(holding.market.displayName).font(.caption).foregroundStyle(.secondary)
-                        if let q = row.quote {
-                            Text(holding.market == .fund ? "· NAV \(q.displayTime)" : "· \(q.displayTime)")
-                                .font(.caption).foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                .help(holding.market == .fund ? "NAV date" : "Quote time")
-                        }
-                    }
-                }
+                Text(row.name).font(.title2.bold()).lineLimit(2)
                 Spacer()
                 Menu {
                     Button("Add Buy…", systemImage: "plus", action: onAddLot)
@@ -90,47 +53,129 @@ struct HoldingDetailView: View {
                     Divider()
                     Button("Delete Holding…", systemImage: "trash", role: .destructive, action: onDelete)
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").imageScale(.large)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("More actions")
             }
+            HStack(spacing: 6) {
+                Text(holding.symbol.uppercased())
+                    .font(.caption.monospaced().weight(.medium))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(.quaternary, in: Capsule())
+                Text(holding.market.displayName).font(.caption).foregroundStyle(.secondary)
+                if let q = row.quote {
+                    Text(holding.market == .fund ? "· NAV \(q.displayTime)" : "· \(q.displayTime)")
+                        .font(.caption).foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .help(holding.market == .fund ? "NAV date" : "Quote time")
+                }
+            }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(Fmt.num(row.pnl.price, digits: row.priceDigits))
-                    .font(.title.weight(.semibold)).monospacedDigit()
+                    .font(.largeTitle.weight(.semibold)).monospacedDigit()
                 ChangePill(value: row.quote?.changePercent)
-                Spacer()
             }
-            HStack(spacing: 0) {
-                HeaderStat(title: "P&L", value: Fmt.signed(row.pnl.pnl),
-                           detail: Fmt.percent(row.pnl.pnlPercent), color: Fmt.color(row.pnl.pnl))
-                Divider().padding(.vertical, 4)
-                HeaderStat(title: "Today", value: Fmt.signed(row.pnl.dayChange),
-                           detail: Fmt.percent(row.quote?.changePercent), color: Fmt.color(row.pnl.dayChange))
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 8)
-            .background(.quinary, in: .rect(cornerRadius: 10))
-            .padding(.top, 4)
+            .padding(.top, 2)
         }
-        .padding([.horizontal, .top], 16)
-        .padding(.bottom, 4)
+    }
+
+    private var stats: some View {
+        let p = row.pnl
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 16) {
+                Stat(title: "P&L", value: Fmt.signed(p.pnl), detail: Fmt.percent(p.pnlPercent),
+                     color: Fmt.color(p.pnl), prominent: true)
+                    .accessibilityIdentifier("holdingPnL")
+                Stat(title: "Today", value: Fmt.signed(p.dayChange), detail: Fmt.percent(row.quote?.changePercent),
+                     color: Fmt.color(p.dayChange), prominent: true)
+            }
+            Divider()
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow {
+                    Stat(title: "Market value", value: Fmt.money(p.marketValue))
+                    Stat(title: "Invested", value: Fmt.money(p.invested))
+                    Stat(title: "Weight", value: totalValue > 0 ? p.marketValue.map { Fmt.share($0 / totalValue) } ?? "—" : "—")
+                }
+                GridRow {
+                    Stat(title: "Units", value: Fmt.num(p.shares))
+                    Stat(title: "Avg cost", value: Fmt.num(p.avgCost, digits: row.priceDigits))
+                    Color.clear.frame(height: 0)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quinary, in: .rect(cornerRadius: 12))
+    }
+
+    private var chart: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle("Since first buy")
+            PriceChartView(holding: holding, quote: row.quote,
+                           avgCost: row.pnl.shares > 0 ? row.pnl.avgCost : nil)
+                .padding(12)
+                .background(.quinary, in: .rect(cornerRadius: 12))
+        }
+    }
+
+    private var buys: some View {
+        let lots = holding.lots.sorted { $0.date > $1.date }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SectionTitle("Buys (\(lots.count))")
+                Spacer()
+                Button(action: onAddLot) { Label("Add Buy", systemImage: "plus") }
+                    .controlSize(.small)
+                    .help("Add a buy (records another purchase of this holding)")
+                    .accessibilityIdentifier("addLot")
+            }
+            VStack(spacing: 0) {
+                ForEach(lots) { lot in
+                    LotRow(lot: lot, price: row.pnl.price, digits: row.priceDigits)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .contentShape(.rect)
+                        .onTapGesture(count: 2) { onEditLot(lot) }
+                        .contextMenu {
+                            Button("Edit…", systemImage: "pencil") { onEditLot(lot) }
+                            Button("Delete…", systemImage: "trash", role: .destructive) {
+                                local.pendingDelete = lot
+                            }
+                        }
+                    if lot.id != lots.last?.id { Divider().padding(.leading, 12) }
+                }
+            }
+            .background(.quinary, in: .rect(cornerRadius: 12))
+            Text("Double-click a buy to edit it, or right-click for more.")
+                .font(.caption).foregroundStyle(.tertiary)
+        }
     }
 }
 
-private struct HeaderStat: View {
+private struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+    }
+}
+
+private struct Stat: View {
     let title: String
     let value: String
-    let detail: String
-    let color: Color
+    var detail: String? = nil
+    var color: Color = .primary
+    var prominent = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(value).font(.headline)
-                Text(detail).font(.caption)
+                Text(value).font(prominent ? .title3.weight(.semibold) : .callout)
+                if let detail { Text(detail).font(.caption) }
             }
             .foregroundStyle(color)
         }
@@ -138,7 +183,6 @@ private struct HeaderStat: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
     }
 }
@@ -153,7 +197,7 @@ private struct LotRow: View {
         let pnl = price.map { lot.shares * $0 - lot.amount }
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(lot.date.formatted(date: .abbreviated, time: .omitted))
+                Text(Fmt.date(lot.date))
                 Text("\(Fmt.num(lot.shares)) units @ \(Fmt.num(lot.costPerUnit, digits: digits))")
                     .font(.caption).foregroundStyle(.secondary)
             }

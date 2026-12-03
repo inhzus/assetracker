@@ -50,8 +50,8 @@ To install it, drag `build/Assetracker.app` into `/Applications`.
 | --- | --- |
 | Add a holding | ⌘N, or the **+** toolbar button |
 | Refresh prices | ⌘R. Prices also refresh on launch and whenever holdings change |
-| Show / hide the inspector | ⌥⌘I, or select a holding |
-| Edit a buy | Double-click it in the inspector, or right-click → **Edit…** |
+| Show / hide the details panel | ⌥⌘I, or select a holding |
+| Edit a buy | Double-click it in the details panel, or right-click → **Edit…** |
 | Previous / next month (Calendar) | ⌘← / ⌘→ |
 | Sort | Click a column header |
 | Show more columns | Right-click the table header |

@@ -61,7 +61,10 @@ struct PriceChartView: View {
                     Text("No price history").foregroundStyle(.secondary)
                 }
             } else {
-                chart(points)
+                VStack(alignment: .leading, spacing: 6) {
+                    legend
+                    chart(points)
+                }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 180)
@@ -95,10 +98,6 @@ struct PriceChartView: View {
                 RuleMark(y: .value("Cost", avgCost))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .foregroundStyle(.secondary)
-                    .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        Text("Cost \(Fmt.num(avgCost, digits: holding.market == .fund ? 4 : 2))")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
             }
             if let selected {
                 RuleMark(x: .value("Date", selected.date, unit: .day))
@@ -115,18 +114,35 @@ struct PriceChartView: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
-                AxisValueLabel(format: axisDateFormat, collisionResolution: .greedy)
+                AxisValueLabel(format: Fmt.axisDay, collisionResolution: .greedy)
             }
         }
         .chartXSelection(value: $local.selectedDate)
         .accessibilityIdentifier("priceChart")
     }
 
-    private var axisDateFormat: Date.FormatStyle {
-        var style = Date.FormatStyle.dateTime.month(.defaultDigits).day()
-        style.timeZone = DayKey.calendar.timeZone
-        return style
+    /// Labels live outside the plot so they never sit on top of the line or the buy markers.
+    private var legend: some View {
+        HStack(spacing: 12) {
+            if let avgCost {
+                HStack(spacing: 4) {
+                    HLine().stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .frame(width: 14, height: 1)
+                    Text("Avg cost \(Fmt.num(avgCost, digits: digits))")
+                }
+            }
+            HStack(spacing: 4) {
+                Image(systemName: "triangle.fill").font(.system(size: 7)).foregroundStyle(Fmt.color(1))
+                Text("Buy")
+            }
+            Spacer()
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
     }
+
+    private var digits: Int { holding.market == .fund ? 4 : 2 }
 
     /// Tight range around prices, buy costs and the cost line, with a little headroom.
     private func yDomain(_ points: [Point], _ buys: [Buy]) -> ClosedRange<Double> {
@@ -144,18 +160,26 @@ struct PriceChartView: View {
     }
 
     private func tooltip(_ p: Point, buys: [Buy]) -> some View {
-        var style = Date.FormatStyle.dateTime.year().month(.abbreviated).day()
-        style.timeZone = DayKey.calendar.timeZone
         return VStack(alignment: .leading, spacing: 2) {
-            Text(p.date.formatted(style)).font(.caption2).foregroundStyle(.secondary)
-            Text(Fmt.num(p.price, digits: holding.market == .fund ? 4 : 2)).font(.caption.weight(.semibold))
+            Text(Fmt.date(p.date)).font(.caption2).foregroundStyle(.secondary)
+            Text(Fmt.num(p.price, digits: digits)).font(.caption.weight(.semibold))
             ForEach(buys) { b in
-                Text("Buy \(Fmt.num(b.units)) @ \(Fmt.num(b.cost, digits: 4))")
+                Text("Buy \(Fmt.num(b.units)) @ \(Fmt.num(b.cost, digits: digits))")
                     .font(.caption2).foregroundStyle(Fmt.color(1))
             }
         }
         .monospacedDigit()
         .padding(6)
         .background(.regularMaterial, in: .rect(cornerRadius: 6))
+    }
+}
+
+/// A horizontal line through the middle of its frame (for the dashed legend swatch).
+private struct HLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        }
     }
 }

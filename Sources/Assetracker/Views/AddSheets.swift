@@ -33,8 +33,10 @@ final class LotForm: ObservableObject {
 
 struct LotFields: View {
     @ObservedObject var form: LotForm
+    /// Fund NAVs have 4 decimals; stock prices 2. Only affects the placeholder.
+    var isFund = false
     var body: some View {
-        TextField("Cost per unit", text: $form.cost, prompt: Text("e.g. 1.2345"))
+        TextField("Cost per unit", text: $form.cost, prompt: Text(isFund ? "e.g. 1.2345" : "e.g. 12.34"))
             .accessibilityIdentifier("costField")
         TextField("Total amount (¥)", text: $form.amount, prompt: Text("e.g. 10000"))
             .accessibilityIdentifier("amountField")
@@ -43,6 +45,7 @@ struct LotFields: View {
                 .monospacedDigit()
         }
         DatePicker("Buy date", selection: $form.date, in: ...Date.now, displayedComponents: .date)
+            .environment(\.locale, Fmt.locale)
     }
 }
 
@@ -131,7 +134,7 @@ struct AddHoldingSheet: View {
                     }
                 }
             }
-            Section("First buy") { LotFields(form: form.lot) }
+            Section("First buy") { LotFields(form: form.lot, isFund: form.kind == .fund) }
         }
         // LotForm is nested; forward its changes so validation re-evaluates.
         .onReceive(form.lot.objectWillChange) { form.objectWillChange.send() }
@@ -186,11 +189,13 @@ struct AddHoldingSheet: View {
 struct LotSheet: View {
     let title: String
     let isEditing: Bool
+    let isFund: Bool
     let onSave: (Lot) -> Void
     @StateObject private var form: LotForm
 
-    init(title: String, initial: Lot? = nil, onSave: @escaping (Lot) -> Void) {
+    init(title: String, isFund: Bool = false, initial: Lot? = nil, onSave: @escaping (Lot) -> Void) {
         self.title = title
+        self.isFund = isFund
         self.isEditing = initial != nil
         self.onSave = onSave
         _form = StateObject(wrappedValue: LotForm(lot: initial))
@@ -201,7 +206,7 @@ struct LotSheet: View {
                       canSave: form.lot != nil, saveID: "saveLot") {
             if let lot = form.lot { onSave(lot) }
         } fields: {
-            LotFields(form: form)
+            LotFields(form: form, isFund: isFund)
         }
     }
 }

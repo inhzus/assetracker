@@ -30,7 +30,10 @@ final class UIState: ObservableObject {
     }
     /// Holding shown in the calendar; nil = whole portfolio. Follows the table selection.
     @Published var calendarScope: Holding.ID?
-    @Published var showInspector = false
+    /// Persisted so a selected row and its details panel agree across launches.
+    @Published var showInspector: Bool {
+        didSet { UserDefaults.standard.set(showInspector, forKey: Self.inspectorKey) }
+    }
     @Published var showAddHolding = false
     @Published var addLotFor: HoldingRef?
     @Published var editingLot: LotEdit?
@@ -55,8 +58,10 @@ final class UIState: ObservableObject {
 
     private static let columnsKey = "holdingsTableColumnVisibility"
     private static let modeKey = "mainMode"
+    private static let inspectorKey = "showInspector"
 
     init() {
+        showInspector = UserDefaults.standard.object(forKey: Self.inspectorKey) as? Bool ?? true
         mode = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(MainMode.init(rawValue:)) ?? .holdings
         var columns = TableColumnCustomization<HoldingRow>()
         let saved = UserDefaults.standard.dictionary(forKey: Self.columnsKey) as? [String: Bool] ?? [:]
@@ -97,12 +102,14 @@ struct ContentView: View {
                 }
             }
             .sheet(item: $ui.addLotFor) { ref in
-                LotSheet(title: "Add Buy — \(holding(ref.id).map(displayName) ?? "")") { lot in
+                LotSheet(title: "Add Buy — \(holding(ref.id).map(displayName) ?? "")",
+                         isFund: holding(ref.id)?.market == .fund) { lot in
                     store.addLot(lot, to: ref.id)
                 }
             }
             .sheet(item: $ui.editingLot) { edit in
-                LotSheet(title: "Edit Buy — \(holding(edit.holdingID).map(displayName) ?? "")", initial: edit.lot) { lot in
+                LotSheet(title: "Edit Buy — \(holding(edit.holdingID).map(displayName) ?? "")",
+                         isFund: holding(edit.holdingID)?.market == .fund, initial: edit.lot) { lot in
                     store.updateLot(lot, in: edit.holdingID)
                 }
             }
@@ -237,9 +244,9 @@ struct ContentView: View {
         // Kept in the toolbar (disabled) in Calendar mode so the toolbar layout never changes.
         ToolbarSpacer(.fixed)
         ToolbarItem {
-            Button { ui.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
+            Button { ui.showInspector.toggle() } label: { Label("Details", systemImage: "sidebar.trailing") }
                 .keyboardShortcut("i", modifiers: [.command, .option])
-                .help("Show or hide the inspector (⌥⌘I)")
+                .help("Show or hide the details panel (⌥⌘I)")
                 .disabled(ui.mode != .holdings)
         }
     }

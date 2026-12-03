@@ -1,6 +1,37 @@
 import SwiftUI
+import AssetrackerCore
 
 enum Fmt {
+    /// The UI is English, so dates are formatted in English regardless of the system locale.
+    static let locale = Locale(identifier: "en_US")
+
+    private static func style(_ base: Date.FormatStyle) -> Date.FormatStyle {
+        var s = base
+        s.locale = locale
+        s.timeZone = DayKey.calendar.timeZone
+        return s
+    }
+    static func format(_ key: String, _ base: Date.FormatStyle) -> String {
+        DayKey.date(key).map { $0.formatted(style(base)) } ?? key
+    }
+    /// "December 2026"
+    static func monthTitle(_ key: String) -> String { format(key, .dateTime.year().month(.wide)) }
+    /// "Dec 3"
+    static func shortDay(_ key: String) -> String { format(key, .dateTime.month(.abbreviated).day()) }
+    /// "Thu, Dec 3"
+    static func dayTitle(_ key: String) -> String { format(key, .dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+    /// "Oct 8, 2026"
+    static func date(_ d: Date) -> String { d.formatted(style(.dateTime.year().month(.abbreviated).day())) }
+    /// Chart axis labels: "Oct 18"
+    static var axisDay: Date.FormatStyle { style(.dateTime.month(.abbreviated).day()) }
+    /// Monday-first single-letter weekday names in English.
+    static var weekdaySymbols: [String] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = locale
+        let s = cal.veryShortStandaloneWeekdaySymbols  // Sunday first
+        return Array(s[1...] + s[..<1])
+    }
+
     static func num(_ v: Double?, digits: Int = 2) -> String {
         guard let v else { return "—" }
         return v.formatted(.number.precision(.fractionLength(digits)).grouping(.automatic))

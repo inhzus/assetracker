@@ -62,27 +62,14 @@ struct MonthPnLView: View {
                     }
                     .buttonStyle(.borderless)
                     .imageScale(.large)
-                    Text(Self.monthTitle(start)).font(.title2.weight(.semibold))
+                    Text(Fmt.monthTitle(start)).font(.title2.weight(.semibold))
                         .fixedSize()
-                    if !isCurrent {
-                        Button("This Month") { local.month = nil; local.selectedDay = nil }
-                            .controlSize(.small)
-                            .accessibilityIdentifier("thisMonth")
-                    }
                     if history.isLoading { ProgressView().controlSize(.small) }
                     Spacer(minLength: 8)
-                    Picker("Show", selection: $ui.calendarScope) {
-                        Text("Whole Portfolio").tag(Holding.ID?.none)
-                        Divider()
-                        ForEach(store.holdings) { h in
-                            Text("\(name(h)) \(h.code)").tag(Optional(h.id))
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: 240)
-                    .help("Show the whole portfolio or a single holding")
-                    .accessibilityIdentifier("calendarScope")
+                    Button("Today") { local.month = nil; local.selectedDay = nil }
+                        .disabled(isCurrent && local.selectedDay == nil)
+                        .help("Jump to the current month")
+                        .accessibilityIdentifier("thisMonth")
                 }
                 if let err = history.lastError, err != local.dismissedError {
                     ErrorBanner(message: err) { local.dismissedError = err }
@@ -110,7 +97,7 @@ struct MonthPnLView: View {
                       maxAbs: Double, selected: String?) -> some View {
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
             GridRow {
-                ForEach(Array(Self.weekdaySymbols.enumerated()), id: \.offset) { i, s in
+                ForEach(Array(Fmt.weekdaySymbols.enumerated()), id: \.offset) { i, s in
                     Text(s).font(.caption.weight(.medium))
                         .foregroundStyle(i >= 5 ? .tertiary : .secondary)
                         .frame(maxWidth: i >= 5 ? Self.weekendWidth : .infinity)
@@ -137,10 +124,30 @@ struct MonthPnLView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var scopePicker: some View {
+        Picker("Show", selection: $ui.calendarScope) {
+            Text("Whole Portfolio").tag(Holding.ID?.none)
+            Divider()
+            ForEach(store.holdings) { h in
+                Text("\(name(h)) · \(h.code)").tag(Optional(h.id))
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+        .help("Show the whole portfolio or a single holding")
+        .accessibilityIdentifier("calendarScope")
+    }
+
     @ViewBuilder
     private func side(summary: DailyPnL.Summary, scoped: Holding?, byHolding: [UUID: DailyPnL.Summary],
                       selected: String?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Showing").font(.callout).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                scopePicker
+            }
             MonthStats(summary: summary)
             if let selected {
                 if scoped == nil {
@@ -154,29 +161,11 @@ struct MonthPnLView: View {
                     DayBreakdown(day: selected, total: summary.days[selected], rows: [], onSelect: { _ in })
                 }
             }
-            if scoped != nil {
-                Button("Show Whole Portfolio", systemImage: "chart.pie") { ui.calendarScope = nil }
-                    .buttonStyle(.link)
-                    .accessibilityIdentifier("showPortfolio")
-            }
         }
     }
 
     /// Markets are closed on weekends, so those columns get just enough room for the date (or an odd entry).
     private static let weekendWidth: CGFloat = 64
-
-    private static func monthTitle(_ key: String) -> String {
-        guard let d = DayKey.date(key) else { return key }
-        var style = Date.FormatStyle.dateTime.year().month(.wide)
-        style.timeZone = DayKey.calendar.timeZone
-        return d.formatted(style)
-    }
-
-    /// Short weekday names starting on Monday, in the user's locale.
-    private static var weekdaySymbols: [String] {
-        let s = Calendar.current.veryShortStandaloneWeekdaySymbols // Sunday first
-        return Array(s[1...] + s[..<1])
-    }
 
     /// Rows of 7 day keys (Monday first), padded with nil outside the month.
     private static func weeks(_ start: String, _ end: String) -> [[String?]] {
@@ -299,17 +288,11 @@ private struct MonthStats: View {
         HStack(spacing: 6) {
             Text(title).foregroundStyle(.secondary)
             Spacer()
-            Text(Self.shortDate(day.key)).foregroundStyle(.tertiary)
+            Text(Fmt.shortDay(day.key)).foregroundStyle(.tertiary)
             Text(Fmt.signed(day.value.pnl)).foregroundStyle(Fmt.color(day.value.pnl))
         }
     }
 
-    private static func shortDate(_ key: String) -> String {
-        guard let d = DayKey.date(key) else { return key }
-        var style = Date.FormatStyle.dateTime.month(.defaultDigits).day()
-        style.timeZone = DayKey.calendar.timeZone
-        return d.formatted(style)
-    }
 }
 
 /// Per-holding earn/loss for one day, next to the portfolio calendar.
@@ -337,7 +320,7 @@ private struct DayBreakdown: View {
         }
         VStack(spacing: 0) {
             HStack(alignment: .center) {
-                Text(Self.title(day)).font(.headline)
+                Text(Fmt.dayTitle(day)).font(.headline)
                 Spacer(minLength: 8)
                 Amounts(entry: total, bold: true)
             }
@@ -371,12 +354,6 @@ private struct DayBreakdown: View {
         .accessibilityIdentifier("dayBreakdown")
     }
 
-    private static func title(_ key: String) -> String {
-        guard let d = DayKey.date(key) else { return key }
-        var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
-        style.timeZone = DayKey.calendar.timeZone
-        return d.formatted(style)
-    }
 }
 
 private struct Amounts: View {

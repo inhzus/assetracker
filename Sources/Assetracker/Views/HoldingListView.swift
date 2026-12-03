@@ -106,7 +106,7 @@ struct HoldingListView: View {
                 .alignment(.numeric)
                 .defaultVisibility(.hidden)
 
-            TableColumn("Avg Cost", value: \.avgCostKey) { r in StackedNum(top: Fmt.num(r.pnl.avgCost, digits: 4)) }
+            TableColumn("Avg Cost", value: \.avgCostKey) { r in StackedNum(top: Fmt.num(r.pnl.avgCost, digits: r.priceDigits)) }
                 .width(min: 64, ideal: 90)
                 .customizationID("avgCost")
                 .alignment(.numeric)
