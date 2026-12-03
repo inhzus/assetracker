@@ -190,7 +190,13 @@ struct ContentView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Picker("View", selection: $ui.mode) {
+            // Switch without animation: otherwise the inspector slides in/out and the table/calendar
+            // re-lays out on every frame, which makes the switch feel sluggish.
+            Picker("View", selection: Binding(get: { ui.mode }, set: { mode in
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { ui.mode = mode }
+            })) {
                 ForEach(MainMode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -212,13 +218,14 @@ struct ContentView: View {
                 .help("Add a stock or fund (⌘N)")
                 .accessibilityIdentifier("addHolding")
         }
-        if ui.mode == .holdings {
-            ToolbarSpacer(.fixed)
-            ToolbarItem {
-                Button { ui.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
-                    .keyboardShortcut("i", modifiers: [.command, .option])
-                    .help("Show or hide the inspector (⌥⌘I)")
-            }
+        // Kept in the toolbar (disabled) in Calendar mode: adding/removing items rebuilds the
+        // NSToolbar and shifts the centered mode picker.
+        ToolbarSpacer(.fixed)
+        ToolbarItem {
+            Button { ui.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help("Show or hide the inspector (⌥⌘I)")
+                .disabled(ui.mode != .holdings)
         }
     }
 }
