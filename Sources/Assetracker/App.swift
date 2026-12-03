@@ -33,6 +33,7 @@ struct AssetrackerApp: App {
         }
         .defaultSize(width: 1440, height: 720)
         .commands {
+            AppCommands()
             CommandGroup(after: .toolbar) {
                 Button("Refresh Prices") {
                     Task {
@@ -42,6 +43,38 @@ struct AssetrackerApp: App {
                 }
                     .keyboardShortcut("r")
             }
+        }
+    }
+}
+
+/// File and View menu items that act on the main window's state.
+struct AppCommands: Commands {
+    @FocusedObject private var ui: UIState?
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Holding…") { ui?.showAddHolding = true }
+                .keyboardShortcut("n")
+                .disabled(ui == nil)
+            Button("New Purchase…") {
+                if let id = ui?.selection { ui?.addLotFor = HoldingRef(id: id) }
+            }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(ui?.selection == nil)
+            Button("New DCA Plan…") {
+                if let id = ui?.selection { ui?.addPlanFor = HoldingRef(id: id) }
+            }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(ui?.selection == nil)
+        }
+        CommandGroup(before: .toolbar) {
+            Button("Holdings") { ui?.mode = .holdings }
+                .keyboardShortcut("1")
+                .disabled(ui == nil)
+            Button("Calendar") { ui?.mode = .calendar }
+                .keyboardShortcut("2")
+                .disabled(ui == nil)
+            Divider()
         }
     }
 }

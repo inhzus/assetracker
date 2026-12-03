@@ -134,10 +134,21 @@ struct ContentView: View {
 
     private func displayName(_ h: Holding) -> String { h.name.isEmpty ? h.code : h.name }
 
-    private func copyCode(_ id: Holding.ID) {
-        guard let h = holding(id) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(h.code, forType: .string)
+    /// The actions offered for a holding, shared by the table's context menu and the details panel.
+    private var actions: HoldingActions {
+        HoldingActions(
+            addLot: { ui.addLotFor = HoldingRef(id: $0) },
+            addPlan: { ui.addPlanFor = HoldingRef(id: $0) },
+            showCalendar: { id in
+                ui.calendarScope = id
+                ui.mode = .calendar
+            },
+            copyCode: { id in holding(id).map { copyToPasteboard($0.code) } },
+            copyName: { id in
+                guard let h = holding(id) else { return }
+                copyToPasteboard(h.name.isEmpty ? (quotes.quotes[h.symbol]?.name ?? h.code) : h.name)
+            },
+            delete: { ui.pendingDelete = $0 })
     }
 
     var body: some View {
@@ -147,13 +158,14 @@ struct ContentView: View {
             .navigationSubtitle(subtitle)
             .toolbar { toolbar }
             .environmentObject(ui)
+            .focusedSceneObject(ui)
             .sheet(isPresented: $ui.showAddHolding) {
                 AddHoldingSheet { code, market, lot in
                     ui.selection = store.addHolding(code: code, market: market, lot: lot)
                 }
             }
             .sheet(item: $ui.addLotFor) { ref in
-                LotSheet(title: "Add Purchase — \(holding(ref.id).map(displayName) ?? "")",
+                LotSheet(title: "New Purchase — \(holding(ref.id).map(displayName) ?? "")",
                          isFund: holding(ref.id)?.market == .fund) { lot in
                     store.addLot(lot, to: ref.id)
                 }
@@ -165,13 +177,13 @@ struct ContentView: View {
                 }
             }
             .sheet(item: $ui.addPlanFor) { ref in
-                DCASheet(title: "DCA — \(holding(ref.id).map(displayName) ?? "")",
+                DCASheet(title: "New DCA Plan — \(holding(ref.id).map(displayName) ?? "")",
                           isFund: holding(ref.id)?.market == .fund) { plan in
                     store.addPlan(plan, to: ref.id)
                 }
             }
             .sheet(item: $ui.editingPlan) { edit in
-                DCASheet(title: "Edit DCA — \(holding(edit.holdingID).map(displayName) ?? "")",
+                DCASheet(title: "Edit DCA Plan — \(holding(edit.holdingID).map(displayName) ?? "")",
                           isFund: holding(edit.holdingID)?.market == .fund, initial: edit.plan) { plan in
                     store.updatePlan(plan, in: edit.holdingID)
                 }
@@ -231,7 +243,7 @@ struct ContentView: View {
 
     private var subtitle: String {
         if quotes.isLoading { return "Refreshing…" }
-        if let d = quotes.lastUpdated { return "Updated \(d.formatted(date: .omitted, time: .shortened))" }
+        if let d = quotes.updatedAt(store) { return "Updated \(d.formatted(date: .omitted, time: .shortened))" }
         return ""
     }
 
@@ -272,19 +284,13 @@ struct ContentView: View {
                 switch ui.mode {
                 case .holdings:
                     // Details panel lives inside the Holdings content (not a window inspector), so the
-                    // toolbar never re-lays out when switching tabs.
-                    // Details panel lives inside the Holdings content (not a window inspector), so the
                     // toolbar never re-lays out when switching tabs. HSplitView ignores ideal widths, so the split is
                     // a plain HStack sized by a remembered fraction (default a bit under half) with a draggable divider.
                     GeometryReader { geo in
                         let w = geo.size.width
                         let detailsWidth = clampedDetailsWidth(w * detailsFraction, total: w)
                         HStack(spacing: 0) {
-                            HoldingListView(rows: rows,
-                                            totalValue: total.marketValue,
-                                            onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
-                                            onCopyCode: copyCode,
-                                            onDelete: { ui.pendingDelete = $0 })
+                            HoldingListView(rows: rows, totalValue: total.marketValue, actions: actions)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                             if ui.showInspector {
                                 SplitDivider(
@@ -313,12 +319,9 @@ struct ContentView: View {
         if let id = ui.selection, let row = all.first(where: { $0.id == id }) {
             HoldingDetailView(row: row,
                               totalValue: PnL.total(all.map(\.pnl)).marketValue,
-                              onAddLot: { ui.addLotFor = HoldingRef(id: id) },
+                              actions: actions,
                               onEditLot: { ui.editingLot = LotEdit(holdingID: id, lot: $0) },
-                              onAddPlan: { ui.addPlanFor = HoldingRef(id: id) },
-                              onEditPlan: { ui.editingPlan = DCAEdit(holdingID: id, plan: $0) },
-                              onCopyCode: { copyCode(id) },
-                              onDelete: { ui.pendingDelete = id })
+                              onEditPlan: { ui.editingPlan = DCAEdit(holdingID: id, plan: $0) })
         } else {
             ContentUnavailableView("No Selection", systemImage: "sidebar.trailing",
                                    description: Text("Select a holding to see its position and purchases."))
@@ -331,7 +334,7 @@ struct ContentView: View {
                 ForEach(MainMode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-            .help("Switch between holdings and the daily P&L calendar")
+            .help("Switch between holdings (⌘1) and the daily P&L calendar (⌘2)")
             .accessibilityIdentifier("modePicker")
         }
         ToolbarItem {
@@ -344,8 +347,8 @@ struct ContentView: View {
             .accessibilityIdentifier("refresh")
         }
         ToolbarItem {
+            // ⌘N lives on File ▸ New Holding… (AppCommands).
             Button { ui.showAddHolding = true } label: { Label("Add Holding", systemImage: "plus") }
-                .keyboardShortcut("n")
                 .help("Add a stock or fund (⌘N)")
                 .accessibilityIdentifier("addHolding")
         }
@@ -377,6 +380,32 @@ private struct SplitDivider: View {
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { onChanged($0.translation.width) }
                 .onEnded { _ in onEnded() })
+    }
+}
+
+/// What can be done to a holding; one set of closures feeds every menu that offers these actions.
+struct HoldingActions {
+    let addLot: (Holding.ID) -> Void
+    let addPlan: (Holding.ID) -> Void
+    let showCalendar: (Holding.ID) -> Void
+    let copyCode: (Holding.ID) -> Void
+    let copyName: (Holding.ID) -> Void
+    let delete: (Holding.ID) -> Void
+}
+
+/// The holding menu, identical in the holdings table's context menu and the details panel's ⋯ menu.
+struct HoldingMenuItems: View {
+    let id: Holding.ID
+    let actions: HoldingActions
+    var body: some View {
+        Button("New Purchase…", systemImage: "plus") { actions.addLot(id) }
+        Button("New DCA Plan…", systemImage: "repeat") { actions.addPlan(id) }
+        Divider()
+        Button("Show in Calendar", systemImage: "calendar") { actions.showCalendar(id) }
+        Button("Copy Code", systemImage: "number") { actions.copyCode(id) }
+        Button("Copy Name", systemImage: "doc.on.doc") { actions.copyName(id) }
+        Divider()
+        Button("Delete Holding…", systemImage: "trash", role: .destructive) { actions.delete(id) }
     }
 }
 

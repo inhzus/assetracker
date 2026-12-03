@@ -32,9 +32,7 @@ struct HoldingListView: View {
     let rows: [HoldingRow]
     /// Portfolio market value, for the Weight column.
     let totalValue: Double
-    let onAddLot: (Holding.ID) -> Void
-    let onCopyCode: (Holding.ID) -> Void
-    let onDelete: (Holding.ID) -> Void
+    let actions: HoldingActions
 
     static let columnIDs = ["holding", "price", "today", "value", "pnl", "weight", "invested", "units", "avgCost"]
 
@@ -116,15 +114,12 @@ struct HoldingListView: View {
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: Holding.ID.self) { ids in
             if let id = ids.first, ids.count == 1 {
-                Button("Add Purchase…", systemImage: "plus") { onAddLot(id) }
-                Button("Copy Code", systemImage: "doc.on.doc") { onCopyCode(id) }
-                Divider()
-                Button("Delete Holding…", systemImage: "trash", role: .destructive) { onDelete(id) }
+                HoldingMenuItems(id: id, actions: actions)
             }
         } primaryAction: { ids in
             if ids.count == 1 { ui.showInspector = true }
         }
-        .onDeleteCommand { if let id = ui.selection { onDelete(id) } }
+        .onDeleteCommand { if let id = ui.selection { actions.delete(id) } }
         .accessibilityIdentifier("holdingsTable")
         .background(TableHeaderHeight(height: 34))
     }

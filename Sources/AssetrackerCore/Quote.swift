@@ -125,6 +125,14 @@ public final class QuoteBook {
         return symbols(store).filter { s in fetchedAt[s].map { t.timeIntervalSince($0) >= minInterval } ?? true }
     }
 
+    /// When the oldest quote among `store`'s holdings was fetched. Unlike `lastUpdated`, cached quotes of
+    /// symbols no longer held don't count, so this agrees with `nextRefreshAllowed`.
+    public func updatedAt(_ store: PortfolioStore) -> Date? {
+        let syms = symbols(store)
+        guard !syms.isEmpty, syms.allSatisfy({ fetchedAt[$0] != nil }) else { return nil }
+        return syms.compactMap { fetchedAt[$0] }.min()
+    }
+
     /// When a refresh will next fetch anything; nil if it would fetch now.
     public func nextRefreshAllowed(_ store: PortfolioStore) -> Date? {
         let syms = symbols(store)

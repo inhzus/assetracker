@@ -8,12 +8,9 @@ struct HoldingDetailView: View {
     let row: HoldingRow
     /// Portfolio market value, for the weight stat.
     let totalValue: Double
-    let onAddLot: () -> Void
+    let actions: HoldingActions
     let onEditLot: (Lot) -> Void
-    let onAddPlan: () -> Void
     let onEditPlan: (DCAPlan) -> Void
-    let onCopyCode: () -> Void
-    let onDelete: () -> Void
 
     @AppStorage("priceChartRange") private var range: ChartRange = .all
     @StateObject private var local = LocalState()
@@ -23,6 +20,8 @@ struct HoldingDetailView: View {
     }
 
     private var holding: Holding { row.holding }
+    private func onAddLot() { actions.addLot(holding.id) }
+    private func onAddPlan() { actions.addPlan(holding.id) }
     private var isFund: Bool { holding.market == .fund }
 
     var body: some View {
@@ -71,6 +70,23 @@ struct HoldingDetailView: View {
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(.quaternary, in: Capsule())
                     Text(holding.market.displayName).font(.caption).foregroundStyle(.secondary)
+                    // Here rather than at the panel's far edge, where it crowded the scroll bar.
+                    Menu {
+                        HoldingMenuItems(id: holding.id, actions: actions)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22, height: 16)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("More actions")
+                    .accessibilityLabel("More")
+                    .accessibilityIdentifier("holdingMore")
                 }
                 if let q = row.quote {
                     Text(Fmt.quoteTime(q, isFund: isFund))
@@ -86,19 +102,6 @@ struct HoldingDetailView: View {
                     .lineLimit(1)
                 ChangePill(value: row.quote?.changePercent)
             }
-            Menu {
-                Button("Add Purchase…", systemImage: "plus", action: onAddLot)
-                Button("Add DCA…", systemImage: "repeat", action: onAddPlan)
-                Button("Copy Code", systemImage: "doc.on.doc", action: onCopyCode)
-                Divider()
-                Button("Delete Holding…", systemImage: "trash", role: .destructive, action: onDelete)
-            } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More actions")
         }
     }
 
@@ -165,15 +168,17 @@ struct HoldingDetailView: View {
             HStack {
                 SectionTitle("Purchases (\(lots.count))")
                 Spacer()
-                Button(action: onAddLot) { Label("Add Purchase", systemImage: "plus") }
+                Button(action: onAddLot) { Label("New Purchase", systemImage: "plus") }
                     .controlSize(.small)
-                    .help("Add a purchase of this holding")
+                    .help("Record a purchase of this holding")
                     .accessibilityIdentifier("addLot")
             }
-            lotList(lots)
-                .background(.quinary, in: .rect(cornerRadius: 12))
-            Text("Double-click a purchase to edit it, or right-click for more.")
-                .font(.caption).foregroundStyle(.tertiary)
+            if lots.isEmpty {
+                Text("No purchases yet.").font(.caption).foregroundStyle(.tertiary)
+            } else {
+                lotList(lots)
+                    .background(.quinary, in: .rect(cornerRadius: 12))
+            }
         }
     }
 }
@@ -212,22 +217,25 @@ extension HoldingDetailView {
     }
 
     @ViewBuilder private func planActions(_ plan: DCAPlan) -> some View {
-        Button("Edit…", systemImage: "pencil") { onEditPlan(plan) }
+        Button("Edit Plan…", systemImage: "pencil") { onEditPlan(plan) }
         if !plan.isFinished {
-            Button(plan.isPaused ? "Resume" : "Pause", systemImage: plan.isPaused ? "play" : "pause") {
+            Button(plan.isPaused ? "Resume Plan" : "Pause Plan", systemImage: plan.isPaused ? "play" : "pause") {
                 var p = plan
                 p.isPaused.toggle()
                 store.updatePlan(p, in: holding.id)
             }
         }
-        Button("Delete…", systemImage: "trash", role: .destructive) { local.pendingPlanDelete = plan }
+        Divider()
+        Button("Delete Plan…", systemImage: "trash", role: .destructive) { local.pendingPlanDelete = plan }
     }
 
-    private func lotActions(_ lot: Lot) -> some View {
-        Group {
-            Button("Edit…", systemImage: "pencil") { onEditLot(lot) }
-            Button("Delete…", systemImage: "trash", role: .destructive) { local.pendingDelete = lot }
+    @ViewBuilder private func lotActions(_ lot: Lot) -> some View {
+        Button("Edit Purchase…", systemImage: "pencil") { onEditLot(lot) }
+        if let plan = lot.planID.flatMap({ id in holding.plans.first { $0.id == id } }) {
+            Button("Edit Its DCA Plan…", systemImage: "repeat") { onEditPlan(plan) }
         }
+        Divider()
+        Button("Delete Purchase…", systemImage: "trash", role: .destructive) { local.pendingDelete = lot }
     }
 
     private func lotList(_ lots: [Lot]) -> some View {
@@ -325,7 +333,7 @@ private struct LotRow: View {
         .contentShape(.rect)
         .onHover { hover.on = $0 }
         .onTapGesture(count: 2, perform: onEdit)
-        .help("Double-click to edit")
+        .help("Double-click to edit, or right-click for more")
     }
 
     /// Current value of this purchase, and the price move since it was bought.
@@ -377,7 +385,7 @@ private struct DateBadge: View {
     }
 }
 
-/// Tinted rounded box with this purchase's signed P&L over its percentage.
+/// This purchase's signed P&L over its percentage, colored like every other P&L figure.
 private struct PnLPill: View {
     let pnl: Double?
     let percent: Double?
@@ -389,9 +397,6 @@ private struct PnLPill: View {
         }
         .foregroundStyle(tint ?? .secondary)
         .frame(minWidth: 96, alignment: .trailing)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background((tint ?? .gray).opacity(0.12), in: .rect(cornerRadius: 8))
     }
 }
 
@@ -402,6 +407,8 @@ private struct DCARow: View {
     /// Purchases this plan has added so far.
     let purchases: Int
     let onEdit: () -> Void
+    @StateObject private var hover = Hover()
+    private final class Hover: ObservableObject { @Published var on = false }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -420,8 +427,11 @@ private struct DCARow: View {
         .lineLimit(1)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .background(hover.on ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear),
+                    in: .rect(cornerRadius: 8))
         .padding(.horizontal, 4)
         .contentShape(.rect)
+        .onHover { hover.on = $0 }
         .onTapGesture(count: 2, perform: onEdit)
         .help("Double-click to edit, or right-click for more")
         .accessibilityElement(children: .combine)

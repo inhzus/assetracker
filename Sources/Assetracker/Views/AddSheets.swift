@@ -125,6 +125,7 @@ private struct SheetScaffold<Fields: View>: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(confirm) { onSave(); dismiss() }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
                     .accessibilityIdentifier(saveID)
@@ -307,6 +308,8 @@ final class DCAForm: ObservableObject {
         original = plan
         // Stocks / ETFs are usually bought by the share.
         guard let plan else {
+            // Today's weekday, so a plan started today buys today.
+            weekday = DayKey.calendar.component(.weekday, from: .now)
             sizeKind = isFund ? .amount : .quantity
             // Stocks / ETFs default to whole board lots (一手); funds to the exact amount.
             rounding = isFund ? .exact : .down
@@ -390,7 +393,9 @@ struct DCASheet: View {
                 TextField(form.sizeKind == .amount ? "Amount per purchase (¥)" : (isFund ? "Units per purchase" : "Shares per purchase"), text: $form.size,
                           prompt: Text(form.sizeKind == .amount ? "e.g. 500" : (isFund ? "e.g. 200" : "e.g. 100")))
                     .accessibilityIdentifier("planSizeField")
-                if form.sizeKind == .amount {
+                // Off-exchange funds are bought by amount and have no board lots, so rounding is hidden for them
+                // (unless an existing plan already rounds, so it can still be changed back).
+                if form.sizeKind == .amount && (!isFund || form.rounding != .exact) {
                     Picker("Round to lots", selection: $form.rounding) {
                         Text("Down").tag(DCAPlan.Rounding.down)
                         Text("Nearest").tag(DCAPlan.Rounding.nearest)

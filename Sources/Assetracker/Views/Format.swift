@@ -137,16 +137,17 @@ struct StackedNum: View {
     }
 }
 
-/// A capsule showing a signed percentage, filled red/green (gray when flat or unknown).
+/// A capsule showing a signed percentage, tinted red/green (gray when flat or unknown).
 struct ChangePill: View {
     let value: Double?
     var body: some View {
+        let tint = Fmt.tint(value)
         Text(Fmt.percent(value))
             .font(.callout.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.white)
+            .foregroundStyle(tint ?? .secondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
-            .background(Fmt.tint(value) ?? .gray, in: Capsule())
+            .background((tint ?? .gray).opacity(0.14), in: Capsule())
     }
 }

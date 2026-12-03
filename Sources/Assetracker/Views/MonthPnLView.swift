@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import AssetrackerCore
 
 /// P&L calendar for the portfolio or one holding: days of a month, months of a year, or one cell per year.
@@ -189,6 +190,7 @@ struct MonthPnLView: View {
                                     isWeekend: col >= 5, maxAbs: maxAbs)
                                 .frame(maxWidth: col >= 5 ? Self.weekendWidth : .infinity)
                                 .onTapGesture { if key <= today { local.selected = key } }
+                                .contextMenu { if key <= today { cellMenu(key, entry: daily[key]) } }
                         } else {
                             Color.clear.frame(maxWidth: col >= 5 ? Self.weekendWidth : .infinity,
                                               minHeight: DayCell.height)
@@ -206,25 +208,56 @@ struct MonthPnLView: View {
                             cells: [String: DailyPnL.Entry], maxAbs: Double, selected: String?) -> some View {
         let g = zoom.granularity
         let rows = stride(from: 0, to: keys.count, by: 4).map { Array(keys[$0..<min($0 + 4, keys.count)]) }
+        // A year's three rows of months get taller cells so the grid isn't a short strip above empty space.
+        let cellHeight: CGFloat = rows.count <= 3 ? 136 : PeriodCell.height
         return Grid(horizontalSpacing: 6, verticalSpacing: 6) {
             ForEach(rows, id: \.self) { row in
                 GridRow {
                     ForEach(0..<4, id: \.self) { col in
                         if col < row.count {
                             let key = row[col]
-                            PeriodCell(key: key, title: label(key), unit: zoom.cellUnit, entry: cells[key],
+                            PeriodCell(key: key, title: label(key), unit: zoom.cellUnit, height: cellHeight, entry: cells[key],
                                        isCurrent: key == g.key(today), isSelected: key == selected,
                                        isFuture: key > today, maxAbs: maxAbs)
                                 .onTapGesture(count: 2) { if key <= today { open(key) } }
                                 .onTapGesture { if key <= today { local.selected = key } }
+                                .contextMenu { if key <= today { cellMenu(key, entry: cells[key]) } }
                         } else {
-                            Color.clear.frame(maxWidth: .infinity, minHeight: PeriodCell.height)
+                            Color.clear.frame(maxWidth: .infinity, minHeight: cellHeight)
                         }
                     }
                 }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Right-click menu for a calendar cell that has happened.
+    @ViewBuilder private func cellMenu(_ key: String, entry: DailyPnL.Entry?) -> some View {
+        let g = zoom.granularity
+        Button("Show Breakdown", systemImage: "list.bullet") { local.selected = key }
+        switch zoom {
+        case .month: EmptyView()
+        case .year: Button("Open \(Fmt.monthTitle(key))", systemImage: "calendar") { open(key) }
+        case .all: Button("Open \(Fmt.year(key))", systemImage: "calendar") { open(key) }
+        }
+        if let entry {
+            Divider()
+            Button("Copy P&L", systemImage: "doc.on.doc") {
+                copyToPasteboard("\(Fmt.bucketTitle(key, g)): \(Fmt.signed(entry.pnl)) (\(Fmt.percent(entry.percent)))")
+            }
+        }
+        if ui.calendarScope != nil {
+            Divider()
+            Button("Show Whole Portfolio", systemImage: "chart.pie") { ui.calendarScope = nil }
+        }
+    }
+
+    /// A fund with no figure for `day` yet because that day's NAV isn't published.
+    private func navPending(_ h: Holding, day: String, entry: DailyPnL.Entry?) -> Bool {
+        guard zoom == .month, entry == nil, h.market == .fund, day <= DayKey.key(.now),
+              h.lots.contains(where: { DayKey.key($0.date) <= day }) else { return false }
+        return day > (history.bars[h.symbol]?.last?.date ?? "")
     }
 
     private func titleRow(start: String) -> some View {
@@ -392,13 +425,19 @@ struct MonthPnLView: View {
                 if scoped == nil {
                     DayBreakdown(title: Fmt.bucketTitle(selected, g), total: summary.days[selected],
                                  rows: store.holdings.map { h in
-                                     DayBreakdown.Row(id: h.id, name: name(h), code: h.code,
-                                                      entry: byHolding[h.id]?.days[selected])
+                                     let entry = byHolding[h.id]?.days[selected]
+                                     return DayBreakdown.Row(id: h.id, name: name(h), code: h.code, entry: entry,
+                                                             navPending: navPending(h, day: selected, entry: entry))
                                  },
-                                 onSelect: { ui.calendarScope = $0 }, onOpen: onOpen, openHelp: openHelp)
+                                 onSelect: { ui.calendarScope = $0 },
+                                 onShowInHoldings: { id in
+                                     ui.selection = id
+                                     ui.mode = .holdings
+                                 },
+                                 onOpen: onOpen, openHelp: openHelp)
                 } else {
                     DayBreakdown(title: Fmt.bucketTitle(selected, g), total: summary.days[selected], rows: [],
-                                 onSelect: { _ in }, onOpen: onOpen, openHelp: openHelp)
+                                 onSelect: { _ in }, onShowInHoldings: { _ in }, onOpen: onOpen, openHelp: openHelp)
                 }
             }
         }
@@ -629,12 +668,13 @@ private struct DayCell: View {
 
 /// A month (in the year view) or a year (in the all-years view) with its P&L.
 private struct PeriodCell: View {
-    /// Tall enough that a year's 3 rows of months fill the calendar area instead of leaving a gap below.
+    /// Default height; the year view passes a taller one for its three rows of months.
     static let height: CGFloat = 104
     let key: String
     let title: String
     /// "month" or "year"
     let unit: String
+    var height: CGFloat = PeriodCell.height
     let entry: DailyPnL.Entry?
     let isCurrent: Bool
     let isSelected: Bool
@@ -662,7 +702,7 @@ private struct PeriodCell: View {
             }
         }
         .padding(8)
-        .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
         .background(heat(entry, maxAbs: maxAbs, isFuture: isFuture, clearWhenEmpty: false), in: .rect(cornerRadius: 8))
         .modifier(FutureOutline(isFuture: isFuture))
         .modifier(CellRing(isCurrent: isCurrent, isSelected: isSelected))
@@ -750,12 +790,15 @@ private struct DayBreakdown: View {
         let name: String
         let code: String
         let entry: DailyPnL.Entry?
+        /// A fund whose NAV for this day isn't out yet.
+        var navPending = false
     }
 
     let title: String
     let total: DailyPnL.Entry?
     let rows: [Row]
     let onSelect: (Holding.ID) -> Void
+    let onShowInHoldings: (Holding.ID) -> Void
     /// Opens the selected month or year at the next zoom level; nil for days.
     var onOpen: (() -> Void)?
     var openHelp = ""
@@ -801,7 +844,13 @@ private struct DayBreakdown: View {
                             Text(r.code).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
-                        Amounts(entry: r.entry, bold: false)
+                        if r.navPending {
+                            Label("NAV pending", systemImage: "hourglass")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .help("This fund publishes the day's NAV in the evening")
+                        } else {
+                            Amounts(entry: r.entry, bold: false)
+                        }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -809,6 +858,13 @@ private struct DayBreakdown: View {
                 }
                 .buttonStyle(.plain)
                 .help("Show \(r.name)'s calendar")
+                .contextMenu {
+                    Button("Show \(r.name)'s Calendar", systemImage: "calendar") { onSelect(r.id) }
+                    Button("Show in Holdings", systemImage: "list.bullet.rectangle") { onShowInHoldings(r.id) }
+                    Divider()
+                    Button("Copy Code", systemImage: "number") { copyToPasteboard(r.code) }
+                    Button("Copy Name", systemImage: "doc.on.doc") { copyToPasteboard(r.name) }
+                }
                 .accessibilityIdentifier("dayRow-\(r.code)")
                 if r.id != sorted.last?.id { Divider().padding(.leading, 12) }
             }
@@ -825,10 +881,15 @@ private struct Amounts: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(Fmt.signed(entry?.pnl)).fontWeight(bold ? .semibold : .regular)
-            Text(Fmt.percent(entry?.percent)).font(.caption)
+            if entry != nil { Text(Fmt.percent(entry?.percent)).font(.caption) }
         }
         .foregroundStyle(Fmt.color(entry?.pnl))
         .monospacedDigit()
         .lineLimit(1)
     }
+}
+
+func copyToPasteboard(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
 }

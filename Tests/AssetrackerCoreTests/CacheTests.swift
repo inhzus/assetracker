@@ -90,4 +90,28 @@ private func makeStore() -> (PortfolioStore, URL) {
         await relaunched.refresh(store)
         #expect(calls.all.count == 3)
     }
+
+    @Test func updatedAtIgnoresQuotesNoLongerHeld() async {
+        let (store, url) = makeStore()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let clock = FakeClock("2026-12-03 10:00")
+        let cache = MarketCache(url: nil)
+        let fetcher: QuoteBook.Fetcher = { syms in GtimgQuoteAPI.parse(fixture).filter { syms.contains($0.key) } }
+        store.addHolding(code: "000001", market: .sz, lot: Lot(price: 12, cost: 1200))
+        let book = QuoteBook(fetcher: fetcher, cache: cache, now: { clock.now })
+        await book.refresh(store)
+        let early = clock.now
+
+        // sz000001 is sold; a later holding is fetched hours after.
+        store.removeHolding(store.holdings[0].id)
+        clock.advance(5 * 3600)
+        store.addHolding(code: "600519", market: .sh, lot: Lot(price: 1400, cost: 14000))
+        await book.refresh(store)
+
+        // Relaunch while every held quote is fresh, so refresh fetches nothing.
+        let relaunched = QuoteBook(fetcher: fetcher, cache: cache, now: { clock.now })
+        await relaunched.refresh(store)
+        #expect(relaunched.lastUpdated == early, "the raw cache still includes the sold symbol")
+        #expect(relaunched.updatedAt(store) == clock.now)
+    }
 }
