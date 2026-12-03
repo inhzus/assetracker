@@ -13,13 +13,21 @@ struct AssetrackerApp: App {
         }
         return PortfolioStore()
     }()
-    private let quotes = QuoteBook()
+    private let cache = MarketCache()
+    private let quotes: QuoteBook
+    private let history: HistoryBook
+
+    init() {
+        quotes = QuoteBook(cache: cache)
+        history = HistoryBook(cache: cache)
+    }
 
     var body: some Scene {
         Window("Assetracker", id: "main") {
             ContentView()
                 .environment(store)
                 .environment(quotes)
+                .environment(history)
                 .frame(minWidth: 720, minHeight: 440)
         }
         .defaultSize(width: 1040, height: 660)

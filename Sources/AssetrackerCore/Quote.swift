@@ -87,31 +87,71 @@ public final class QuoteBook {
 
     public private(set) var quotes: [String: Quote] = [:]
     public private(set) var isLoading = false
+    /// When the oldest quote currently shown was fetched.
     public private(set) var lastUpdated: Date?
     public private(set) var lastError: String?
+    private var fetchedAt: [String: Date] = [:]
     private let fetcher: Fetcher
+    private let cache: MarketCache?
+    private let now: @Sendable () -> Date
+    /// Minimum time between two fetches of the same symbol.
+    public let minInterval: TimeInterval
 
-    public init(fetcher: @escaping Fetcher = GtimgQuoteAPI.fetch) {
+    public init(fetcher: @escaping Fetcher = GtimgQuoteAPI.fetch,
+                cache: MarketCache? = nil,
+                now: @escaping @Sendable () -> Date = Date.init,
+                minInterval: TimeInterval = 300) {
         self.fetcher = fetcher
+        self.cache = cache
+        self.now = now
+        self.minInterval = minInterval
+        // Show cached prices right away at launch.
+        if let cached = cache?.cachedQuotes() {
+            quotes = cached.mapValues(\.quote)
+            fetchedAt = cached.mapValues(\.fetchedAt)
+            lastUpdated = fetchedAt.values.min()
+        }
     }
 
     public func price(for h: Holding) -> Double? { quotes[h.symbol]?.price }
 
-    /// Fetches all symbols in one request. On failure, previous quotes are kept.
-    /// Fills in empty holding names from the quote.
+    private func symbols(_ store: PortfolioStore) -> [String] {
+        Array(Set(store.holdings.map(\.symbol))).sorted()
+    }
+
+    /// Symbols whose quote is missing or at least `minInterval` old.
+    public func staleSymbols(_ store: PortfolioStore) -> [String] {
+        let t = now()
+        return symbols(store).filter { s in fetchedAt[s].map { t.timeIntervalSince($0) >= minInterval } ?? true }
+    }
+
+    /// When a refresh will next fetch anything; nil if it would fetch now.
+    public func nextRefreshAllowed(_ store: PortfolioStore) -> Date? {
+        let syms = symbols(store)
+        guard !syms.isEmpty, staleSymbols(store).isEmpty else { return nil }
+        return syms.compactMap { fetchedAt[$0] }.min().map { $0.addingTimeInterval(minInterval) }
+    }
+
+    /// Fetches stale symbols in one request (at most once per `minInterval` per symbol). On failure,
+    /// previous quotes are kept. Fills in empty holding names from the quote.
     public func refresh(_ store: PortfolioStore) async {
-        let symbols = Array(Set(store.holdings.map(\.symbol))).sorted()
+        let all = symbols(store)
+        let symbols = staleSymbols(store)
         guard !symbols.isEmpty, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             let fresh = try await fetcher(symbols)
+            let t = now()
             quotes.merge(fresh) { _, new in new }
-            lastUpdated = .now
+            // Unknown symbols are throttled too (in memory only), so they don't trigger a fetch every time.
+            for s in symbols { fetchedAt[s] = t }
+            cache?.saveQuotes(fresh.values, at: t)
+            lastUpdated = all.compactMap { fetchedAt[$0] }.min() ?? t
             let missing = symbols.filter { fresh[$0] == nil }
             lastError = missing.isEmpty ? nil : "No quote for: \(missing.map { $0.uppercased() }.joined(separator: ", "))"
             for h in store.holdings where h.name.isEmpty {
-                if let name = fresh[h.symbol]?.name, !name.isEmpty { store.setName(name, for: h.id) }
+                if let name = quotes[h.symbol]?.name, !name.isEmpty { store.setName(name, for: h.id) }
             }
         } catch {
             lastError = "Quote refresh failed: \(error.localizedDescription)"

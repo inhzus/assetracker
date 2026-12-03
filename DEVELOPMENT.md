@@ -16,15 +16,19 @@ The project is a plain Swift package with no third-party dependencies. You can a
 Package.swift
 Sources/
   AssetrackerCore/        # UI-free logic; this is what the tests cover
+    DailyPnL.swift        #   per-day earn/loss from daily bars + realtime quotes
+    History.swift         #   DayKey dates, daily bars (gtimg kline, eastmoney fund NAV), HistoryBook
     Holding.swift         #   Market / Lot / Holding model, exchange inference, gtimg symbol
+    MarketCache.swift     #   SQLite cache for quotes and daily bars
     PnL.swift             #   per-holding and total P&L math
     PortfolioStore.swift  #   JSON persistence (@Observable, @MainActor)
-    Quote.swift           #   gtimg quote parsing + fetching
+    Quote.swift           #   gtimg quote parsing + fetching, QuoteBook (5-min per-symbol throttle)
+    SQLite.swift          #   thin wrapper over the SDK's SQLite3 module
   Assetracker/            # SwiftUI app (executable target)
     App.swift             #   @main, menu commands (⌘R)
-    Views/                #   ContentView, holdings table, inspector, add/edit sheets, formatting
+    Views/                #   ContentView, holdings table, month P&L calendar (portfolio or per holding), inspector, sheets
 Tests/
-  AssetrackerCoreTests/   # Swift Testing tests for P&L and quote parsing
+  AssetrackerCoreTests/   # Swift Testing tests for P&L, quotes, cache, history, daily P&L
 scripts/
   bundle.sh               # release build → build/Assetracker.app
   make-icon.swift         # SVG → .icns renderer
@@ -58,6 +62,26 @@ To test with a throwaway portfolio instead of your real one:
 
 ```sh
 open --env ASSETRACKER_DATA=/tmp/test-portfolio.json build/Assetracker.app
+```
+
+## Market data cache
+
+Backend responses are cached in SQLite at `~/Library/Application Support/Assetracker/cache.sqlite`
+(override with `ASSETRACKER_CACHE=/path/to/file.sqlite`). It's safe to delete; it is rebuilt on demand.
+
+- `quotes`: the latest realtime quote per symbol. Each symbol is fetched at most once every 5 minutes,
+  including on ⌘R. Cached quotes are shown immediately at launch.
+- `daily_bars` + `bar_coverage`: daily closes and the date range already fetched per symbol. Past days are
+  fetched once; today's partial bar is never stored. Fund NAVs can be published late, so a fund's coverage
+  only extends to the last NAV actually received, and the tail is re-checked at most every 5 minutes.
+
+Sources: stocks/ETFs use `web.ifzq.gtimg.cn` daily k-lines (unadjusted close, change from forward-adjusted
+closes so ex-dividend days aren't losses). Off-exchange funds use `api.fund.eastmoney.com/f10/lsjz`.
+
+Use a throwaway cache along with a throwaway portfolio:
+
+```sh
+open -n --env ASSETRACKER_DATA=/tmp/t.json --env ASSETRACKER_CACHE=/tmp/t.sqlite build/Assetracker.app
 ```
 
 ## Tests

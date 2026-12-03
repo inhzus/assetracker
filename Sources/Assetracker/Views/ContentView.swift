@@ -10,10 +10,26 @@ struct LotEdit: Identifiable {
     var id: Lot.ID { lot.id }
 }
 
+enum MainMode: String, CaseIterable, Identifiable {
+    case holdings, calendar
+    var id: String { rawValue }
+    var title: String { self == .holdings ? "Holdings" : "Calendar" }
+}
+
 final class UIState: ObservableObject {
-    @Published var selection: Holding.ID? {
-        didSet { if selection != nil, selection != oldValue { showInspector = true } }
+    @Published var mode: MainMode {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey) }
     }
+    @Published var selection: Holding.ID? {
+        didSet {
+            if selection != nil, selection != oldValue {
+                showInspector = true
+                calendarScope = selection
+            }
+        }
+    }
+    /// Holding shown in the calendar; nil = whole portfolio. Follows the table selection.
+    @Published var calendarScope: Holding.ID?
     @Published var showInspector = false
     @Published var showAddHolding = false
     @Published var addLotFor: HoldingRef?
@@ -27,8 +43,10 @@ final class UIState: ObservableObject {
     }
 
     private static let columnsKey = "holdingsTableColumns"
+    private static let modeKey = "mainMode"
 
     init() {
+        mode = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(MainMode.init(rawValue:)) ?? .holdings
         columns = UserDefaults.standard.data(forKey: Self.columnsKey)
             .flatMap { try? JSONDecoder().decode(TableColumnCustomization<HoldingRow>.self, from: $0) } ?? .init()
     }
@@ -105,6 +123,13 @@ struct ContentView: View {
         return ""
     }
 
+    private var refreshHelp: String {
+        if let next = quotes.nextRefreshAllowed(store) {
+            return "Prices are refreshed at most every 5 minutes; next after \(next.formatted(date: .omitted, time: .shortened)) (⌘R)"
+        }
+        return "Refresh prices (⌘R)"
+    }
+
     @ViewBuilder private func main(_ all: [HoldingRow]) -> some View {
         if all.isEmpty {
             ContentUnavailableView {
@@ -129,13 +154,19 @@ struct ContentView: View {
                 }
                 .padding([.horizontal, .top], 16)
                 .padding(.bottom, 10)
-                HoldingListView(rows: rows,
-                                onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
-                                onCopyCode: copyCode,
-                                onDelete: { ui.pendingDelete = $0 })
-                    .overlay {
-                        if rows.isEmpty { ContentUnavailableView.search(text: q) }
-                    }
+                switch ui.mode {
+                case .holdings:
+                    HoldingListView(rows: rows,
+                                    onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
+                                    onCopyCode: copyCode,
+                                    onDelete: { ui.pendingDelete = $0 })
+                        .overlay {
+                            if rows.isEmpty { ContentUnavailableView.search(text: q) }
+                        }
+                case .calendar:
+                    Divider()
+                    MonthPnLView()
+                }
             }
             .frame(minWidth: 380)
         }
@@ -155,13 +186,21 @@ struct ContentView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker("View", selection: $ui.mode) {
+                ForEach(MainMode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .help("Switch between holdings and the daily P&L calendar")
+            .accessibilityIdentifier("modePicker")
+        }
         ToolbarItem {
             Button { Task { await quotes.refresh(store) } } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
                     .symbolEffect(.rotate, isActive: quotes.isLoading)
             }
             .disabled(quotes.isLoading || store.holdings.isEmpty)
-            .help("Refresh prices (⌘R)")
+            .help(refreshHelp)
             .accessibilityIdentifier("refresh")
         }
         ToolbarItem {
@@ -179,7 +218,7 @@ struct ContentView: View {
     }
 }
 
-private struct ErrorBanner: View {
+struct ErrorBanner: View {
     let message: String
     let onDismiss: () -> Void
     var body: some View {
