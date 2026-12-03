@@ -35,7 +35,17 @@ the whole portfolio. Your data stays on your Mac in a single JSON file: there's 
 
 ## Install
 
-There are no prebuilt releases yet. To build from source:
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask inhzus/tap/assetracker
+```
+
+Or download the zip from [Releases](https://github.com/inhzus/assetracker/releases), unzip it and move
+`Assetracker.app` into `/Applications`. Releases aren't notarized, so the first launch may need right-click → Open
+(the Homebrew cask clears the quarantine flag for you).
+
+To build from source:
 
 ```sh
 git clone https://github.com/inhzus/assetracker.git

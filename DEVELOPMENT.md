@@ -32,10 +32,14 @@ Tests/
   AssetrackerCoreTests/   # Swift Testing tests for P&L, quotes, cache, history, daily P&L
 scripts/
   bundle.sh               # release build → build/Assetracker.app
+  package.sh              # bundle.sh + zip → build/Assetracker-<version>.zip (used by the release workflow)
   make-icon.swift         # SVG → .icns renderer
   test.sh                 # test runner (see below)
 assets/
   AppIcon.svg             # app icon source
+packaging/homebrew/
+  assetracker.rb          # Homebrew cask template, pushed to inhzus/homebrew-tap on release
+.github/workflows/        # ci.yml (test + bundle on push/PR), release.yml (tag → release + cask)
 ```
 
 Put new logic in `AssetrackerCore` when you can, so it stays testable without the UI.
@@ -56,8 +60,8 @@ open build/Assetracker.app
 3. renders `assets/AppIcon.svg` to `build/AppIcon.icns`, but only when the SVG is newer than the `.icns`
 4. ad-hoc codesigns the bundle (`codesign --sign -`)
 
-Bundle ID: `io.zunish.assetracker`. To bump the version, edit `CFBundleShortVersionString` /
-`CFBundleVersion` in `scripts/bundle.sh`.
+Bundle ID: `io.zunish.assetracker`. The version comes from `VERSION` (default at the top of `scripts/bundle.sh`);
+the build number is the commit count.
 
 To test with a throwaway portfolio instead of your real one:
 
@@ -116,6 +120,33 @@ every iconset size and runs `iconutil`. To get a PNG preview:
 ```sh
 swift scripts/make-icon.swift assets/AppIcon.svg /tmp/AppIcon.icns /tmp/preview.png
 ```
+
+## Releasing
+
+Bump the `VERSION` default in `scripts/bundle.sh`, commit, then push a version tag:
+
+```sh
+git tag v1.2.3 && git push origin v1.2.3
+```
+
+The [release workflow](.github/workflows/release.yml) runs the tests, builds and zips the app with
+`scripts/package.sh` (the version comes from the tag), publishes a GitHub release with
+`Assetracker-<version>.zip`, and pushes `Casks/assetracker.rb` to
+[`inhzus/homebrew-tap`](https://github.com/inhzus/homebrew-tap), filled in from `packaging/homebrew/assetracker.rb`.
+[CI](.github/workflows/ci.yml) runs the tests and a bundle on every push and pull request. Both use GitHub's
+`xcode-27` runner (macOS 27, arm64).
+
+The tap push uses the `TAP_DEPLOY_KEY` repository secret: the private half of an SSH deploy key with write access
+on `inhzus/homebrew-tap` (titled "assetracker release workflow" there). Without it the step is skipped. To rotate:
+
+```sh
+ssh-keygen -t ed25519 -N "" -C "assetracker release workflow" -f /tmp/tap_key
+gh api repos/inhzus/homebrew-tap/keys -f title="assetracker release workflow" -f key="$(cat /tmp/tap_key.pub)" -F read_only=false
+gh secret set TAP_DEPLOY_KEY -R inhzus/assetracker < /tmp/tap_key
+rm /tmp/tap_key /tmp/tap_key.pub
+```
+
+Builds are ad-hoc signed and not notarized; the cask strips the quarantine flag after install.
 
 ## Notes and gotchas
 

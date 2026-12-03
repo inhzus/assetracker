@@ -1,7 +1,11 @@
 #!/bin/bash
 # Build Assetracker in release mode and wrap it into build/Assetracker.app
+#
+#   VERSION  CFBundleShortVersionString (default below; bump it here for a release)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+VERSION="${VERSION:-0.1.0}"
+BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/Assetracker"
 APP=build/Assetracker.app
@@ -24,8 +28,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Assetracker</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -33,4 +37,4 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
-echo "Built $APP"
+echo "Built $APP ($VERSION ($BUILD_NUMBER))"
