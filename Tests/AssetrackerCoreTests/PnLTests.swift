@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import AsseCore
+@testable import AssetrackerCore
 
 @Suite struct PnLTests {
     @Test func singleLot() {
@@ -61,7 +61,7 @@ import Foundation
 
 @Suite struct StoreTests {
     @MainActor @Test func persistsAndMergesSameSymbol() throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "asse-\(UUID()).json")
+        let url = FileManager.default.temporaryDirectory.appending(path: "assetracker-\(UUID()).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let s = PortfolioStore(fileURL: url)
         let id = s.addHolding(code: "600519", market: .sh, lot: Lot(costPerUnit: 1400, amount: 14000))
@@ -75,7 +75,7 @@ import Foundation
     }
 
     @MainActor @Test func updateLotKeepsIdAndPersists() throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "asse-\(UUID()).json")
+        let url = FileManager.default.temporaryDirectory.appending(path: "assetracker-\(UUID()).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let s = PortfolioStore(fileURL: url)
         let lot = Lot(costPerUnit: 10, amount: 1000)

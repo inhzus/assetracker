@@ -1,5 +1,5 @@
 import SwiftUI
-import AsseCore
+import AssetrackerCore
 
 /// Portfolio-wide totals shown above the holdings table.
 struct PortfolioHeader: View {

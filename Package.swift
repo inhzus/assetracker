@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "AsseTracker",
+    name: "Assetracker",
     platforms: [.macOS(.v27)],
     targets: [
-        .target(name: "AsseCore"),
-        .executableTarget(name: "AsseTracker", dependencies: ["AsseCore"]),
-        .testTarget(name: "AsseCoreTests", dependencies: ["AsseCore"]),
+        .target(name: "AssetrackerCore"),
+        .executableTarget(name: "Assetracker", dependencies: ["AssetrackerCore"]),
+        .testTarget(name: "AssetrackerCoreTests", dependencies: ["AssetrackerCore"]),
     ]
 )

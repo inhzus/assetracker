@@ -1,5 +1,5 @@
 import SwiftUI
-import AsseCore
+import AssetrackerCore
 
 struct HoldingRow: Identifiable {
     let holding: Holding

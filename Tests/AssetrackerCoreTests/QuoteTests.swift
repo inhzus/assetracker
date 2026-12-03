@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import AsseCore
+@testable import AssetrackerCore
 
 let fixture = """
 v_sh600519="1~贵州茅台~600519~1481.78~1481.06~1470.58~39828~23412~16416~1481.78~29~1481.73~1~1481.70~1~1481.69~5~1481.66~2~1484.46~1~1484.49~1~1485.00~23~1485.01~6~1485.02~1~~20261202161448~0.72~0.05~1494.74~1462.00~1481.78/39828/5897556354~39828~589756~0.32~22.55~~1494.74~1462.00~2.21~18523.46~18523.46~6.83~1629.17~1332.95~0.97~6~1480.74~21.55~22.50~~~-0.07~589755.6354~237.0848~16~   A~GP-A~9.83~0.47~3.51~30.29~26.74~1539.98~1151.01~2.71~2.44~14.02~1250081601~1250081601~8.57~7.86~1250081601~~~7.06~-0.35~~CNY~0~___D__F__N~1485.50~-3~";
@@ -37,7 +37,7 @@ v_pv_none_match="1";
     }
 
     @MainActor @Test func refreshFillsNamesAndKeepsOldQuotesOnFailure() async throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "asse-\(UUID()).json")
+        let url = FileManager.default.temporaryDirectory.appending(path: "assetracker-\(UUID()).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let store = PortfolioStore(fileURL: url)
         store.addHolding(code: "600519", market: .sh, lot: Lot(costPerUnit: 1400, amount: 14000))

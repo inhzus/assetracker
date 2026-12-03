@@ -14,8 +14,16 @@ public final class PortfolioStore {
     }
 
     public nonisolated static var defaultURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appending(path: "AsseTracker/portfolio.json")
+        let fm = FileManager.default
+        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = base.appending(path: "Assetracker")
+        // The app used to be called "AsseTracker". On case-insensitive volumes both names resolve to
+        // the same folder; on case-sensitive ones, move the old folder over once.
+        let legacy = base.appending(path: "AsseTracker")
+        if !fm.fileExists(atPath: dir.path), fm.fileExists(atPath: legacy.path) {
+            try? fm.moveItem(at: legacy, to: dir)
+        }
+        return dir.appending(path: "portfolio.json")
     }
 
     public func load() {

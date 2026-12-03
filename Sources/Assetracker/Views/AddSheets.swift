@@ -1,5 +1,5 @@
 import SwiftUI
-import AsseCore
+import AssetrackerCore
 
 enum ProductKind: String, CaseIterable, Identifiable {
     case stock = "Stock / ETF"

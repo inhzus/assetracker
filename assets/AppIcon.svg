@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E2A5A"/>
+      <stop offset="1" stop-color="#0B1026"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB547" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FFB547" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="up" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF5A5F"/>
+      <stop offset="1" stop-color="#E0283A"/>
+    </linearGradient>
+    <linearGradient id="down" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2FD08A"/>
+      <stop offset="1" stop-color="#14A86A"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFD27A"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="fadeXGrad" x1="180" y1="0" x2="780" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.2"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.1"/>
+    </linearGradient>
+    <mask id="fadeX" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect x="0" y="0" width="1024" height="1024" fill="url(#fadeXGrad)"/>
+    </mask>
+    <clipPath id="tile">
+      <rect x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+    </clipPath>
+  </defs>
+
+  <!-- tile -->
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#bg)"/>
+
+  <g clip-path="url(#tile)">
+    <!-- faint grid -->
+    <g stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="4">
+      <line x1="100" y1="340" x2="924" y2="340"/>
+      <line x1="100" y1="520" x2="924" y2="520"/>
+      <line x1="100" y1="700" x2="924" y2="700"/>
+    </g>
+
+    <!-- candlesticks: red = up, green = down (CN convention) -->
+    <g stroke-linecap="round">
+      <line x1="300" y1="560" x2="300" y2="800" stroke="#E0283A" stroke-width="12"/>
+      <rect x="262" y="600" width="76" height="160" rx="12" fill="url(#up)"/>
+
+      <line x1="440" y1="520" x2="440" y2="700" stroke="#14A86A" stroke-width="12"/>
+      <rect x="402" y="550" width="76" height="110" rx="12" fill="url(#down)"/>
+
+      <line x1="580" y1="380" x2="580" y2="680" stroke="#E0283A" stroke-width="12"/>
+      <rect x="542" y="420" width="76" height="210" rx="12" fill="url(#up)"/>
+
+      <line x1="720" y1="270" x2="720" y2="560" stroke="#E0283A" stroke-width="12"/>
+      <rect x="682" y="300" width="76" height="210" rx="12" fill="url(#up)"/>
+    </g>
+
+    <!-- trend area + line -->
+    <path d="M180 740 L320 640 L450 680 L600 470 L780 300 L780 924 L180 924 Z" fill="url(#area)" mask="url(#fadeX)"/>
+    <path d="M180 740 L320 640 L450 680 L600 470 L780 300" fill="none" stroke="url(#line)"
+          stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- arrow head -->
+    <path d="M840 248 L760 252 L806 320 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="18" stroke-linejoin="round"/>
+
+    <!-- top sheen -->
+    <rect x="100" y="100" width="824" height="824" fill="url(#sheen)"/>
+  </g>
+
+  <!-- rim -->
+  <rect x="102" y="102" width="820" height="820" rx="183" ry="183" fill="none"
+        stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="4"/>
+</svg>

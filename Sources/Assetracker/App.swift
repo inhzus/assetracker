@@ -1,11 +1,11 @@
 import SwiftUI
-import AsseCore
+import AssetrackerCore
 
 // Note: SwiftUI's `@State` is a macro whose plugin ships only with Xcode (not Command Line Tools),
 // so view-local state uses `@StateObject` + `ObservableObject` instead.
 
 @main
-struct AsseTrackerApp: App {
+struct AssetrackerApp: App {
     private let store: PortfolioStore = {
         // ASSETRACKER_DATA overrides the data file (used for GUI testing).
         if let path = ProcessInfo.processInfo.environment["ASSETRACKER_DATA"] {
@@ -16,7 +16,7 @@ struct AsseTrackerApp: App {
     private let quotes = QuoteBook()
 
     var body: some Scene {
-        Window("AsseTracker", id: "main") {
+        Window("Assetracker", id: "main") {
             ContentView()
                 .environment(store)
                 .environment(quotes)

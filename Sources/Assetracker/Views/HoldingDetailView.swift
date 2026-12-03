@@ -1,5 +1,5 @@
 import SwiftUI
-import AsseCore
+import AssetrackerCore
 
 /// Inspector content for one holding: quote, position summary, and its buys.
 struct HoldingDetailView: View {

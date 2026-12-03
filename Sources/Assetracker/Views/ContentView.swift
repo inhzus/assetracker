@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import AsseCore
+import AssetrackerCore
 
 struct HoldingRef: Identifiable { let id: Holding.ID }
 
@@ -54,7 +54,7 @@ struct ContentView: View {
     var body: some View {
         let all = HoldingRow.all(store, quotes)
         main(all)
-            .navigationTitle("AsseTracker")
+            .navigationTitle("Assetracker")
             .navigationSubtitle(subtitle)
             .searchable(text: $ui.search, prompt: "Name or code")
             .inspector(isPresented: $ui.showInspector) {
