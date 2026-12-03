@@ -75,7 +75,10 @@ struct ContentView: View {
             .navigationTitle("Assetracker")
             .navigationSubtitle(subtitle)
             .searchable(text: $ui.search, prompt: "Name or code")
-            .inspector(isPresented: $ui.showInspector) {
+            // No inspector in Calendar mode; showInspector keeps the Holdings-mode state.
+            .inspector(isPresented: Binding(
+                get: { ui.mode == .holdings && ui.showInspector },
+                set: { if ui.mode == .holdings { ui.showInspector = $0 } })) {
                 inspector(all)
                     .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
             }
@@ -209,11 +212,13 @@ struct ContentView: View {
                 .help("Add a stock or fund (⌘N)")
                 .accessibilityIdentifier("addHolding")
         }
-        ToolbarSpacer(.fixed)
-        ToolbarItem {
-            Button { ui.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
-                .keyboardShortcut("i", modifiers: [.command, .option])
-                .help("Show or hide the inspector (⌥⌘I)")
+        if ui.mode == .holdings {
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
+                Button { ui.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .help("Show or hide the inspector (⌥⌘I)")
+            }
         }
     }
 }
