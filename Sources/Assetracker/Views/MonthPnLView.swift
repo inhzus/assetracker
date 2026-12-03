@@ -105,7 +105,7 @@ struct MonthPnLView: View {
                         .frame(maxWidth: i >= 5 ? Self.weekendWidth : .infinity)
                 }
             }
-            ForEach(Self.weeks(start, end), id: \.self) { week in
+            ForEach(DayKey.weeks(start, end), id: \.self) { week in
                 GridRow {
                     ForEach(Array(week.enumerated()), id: \.offset) { col, key in
                         if let key {
@@ -143,7 +143,7 @@ struct MonthPnLView: View {
             .help("Choose a month")
             .accessibilityIdentifier("monthTitle")
             .popover(isPresented: $local.showMonthPicker, attachmentAnchor: .point(.bottomTrailing), arrowEdge: .bottom) {
-                MonthPicker(shown: start, current: current) { key in
+                MonthPicker(shown: start, current: current, latest: current) { key in
                     local.month = key == current ? nil : key
                     local.selectedDay = nil
                     local.showMonthPicker = false
@@ -246,21 +246,14 @@ struct MonthPnLView: View {
 
     /// Markets are closed on weekends, so those columns get just enough room for the date (or an odd entry).
     private static let weekendWidth: CGFloat = 64
-
-    /// Rows of 7 day keys (Monday first), padded with nil outside the month.
-    private static func weeks(_ start: String, _ end: String) -> [[String?]] {
-        guard let first = DayKey.date(start) else { return [] }
-        let lead = (DayKey.calendar.component(.weekday, from: first) + 5) % 7
-        var cells: [String?] = Array(repeating: nil, count: lead) + DayKey.range(start, end).map(Optional.some)
-        while cells.count % 7 != 0 { cells.append(nil) }
-        return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
-    }
 }
 
-/// Year stepper over a 4×3 grid of months; months after the current one are disabled.
-private struct MonthPicker: View {
+/// Year stepper over a 4×3 grid of months; the current month is ringed, months after `latest` are disabled.
+struct MonthPicker: View {
     let shown: String
     let current: String
+    /// First day of the last pickable month; nil = no limit.
+    var latest: String?
     let onPick: (String) -> Void
     @StateObject private var model: Model
 
@@ -269,9 +262,10 @@ private struct MonthPicker: View {
         init(year: Int) { self.year = year }
     }
 
-    init(shown: String, current: String, onPick: @escaping (String) -> Void) {
+    init(shown: String, current: String, latest: String? = nil, onPick: @escaping (String) -> Void) {
         self.shown = shown
         self.current = current
+        self.latest = latest
         self.onPick = onPick
         _model = StateObject(wrappedValue: Model(year: Int(shown.prefix(4)) ?? 2000))
     }
@@ -288,7 +282,7 @@ private struct MonthPicker: View {
     }
 
     var body: some View {
-        let currentYear = Int(current.prefix(4)) ?? year
+        let lastYear = latest.flatMap { Int($0.prefix(4)) }
         VStack(spacing: 12) {
             HStack {
                 Button { year -= 1 } label: { Image(systemName: "chevron.left") }
@@ -297,7 +291,7 @@ private struct MonthPicker: View {
                 Text(String(year)).font(.headline).monospacedDigit()
                 Spacer()
                 Button { year += 1 } label: { Image(systemName: "chevron.right") }
-                    .disabled(year >= currentYear)
+                    .disabled(lastYear.map { year >= $0 } ?? false)
                     .accessibilityLabel("Next year")
             }
             .buttonStyle(.borderless)
@@ -332,8 +326,8 @@ private struct MonthPicker: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .disabled(key > current)
-        .opacity(key > current ? 0.35 : 1)
+        .disabled(latest.map { key > $0 } ?? false)
+        .opacity(latest.map { key > $0 } ?? false ? 0.35 : 1)
         .accessibilityIdentifier("month-\(key.prefix(7))")
     }
 }

@@ -104,71 +104,6 @@ struct LotFields: View {
     }
 }
 
-/// A form row whose value is a date capsule; clicking it opens a graphical calendar in a popover.
-struct DateField: View {
-    let title: String
-    @Binding var date: Date
-    var latest: Date?
-    @StateObject private var model = Model()
-    @Environment(\.isEnabled) private var isEnabled
-
-    private final class Model: ObservableObject {
-        @Published var open = false
-    }
-
-    init(_ title: String, date: Binding<Date>, latest: Date? = nil) {
-        self.title = title
-        _date = date
-        self.latest = latest
-    }
-
-    /// Closes the popover once a different day is picked (month paging doesn't change the date).
-    private var pick: Binding<Date> {
-        Binding(get: { date }, set: { new in
-            let changed = !DayKey.calendar.isDate(new, inSameDayAs: date)
-            date = new
-            if changed { model.open = false }
-        })
-    }
-
-    var body: some View {
-        LabeledContent(title) {
-            Button { model.open.toggle() } label: {
-                Label(Fmt.date(date), systemImage: "calendar")
-                    .monospacedDigit()
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(model.open ? AnyShapeStyle(Color.accentColor.opacity(0.18))
-                                           : AnyShapeStyle(.quaternary.opacity(0.6)), in: .capsule)
-                    .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-                    .contentShape(.capsule)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(title): \(Fmt.date(date))")
-            .popover(isPresented: $model.open, arrowEdge: .bottom) {
-                VStack(spacing: 8) {
-                    if let latest {
-                        DatePicker(title, selection: pick, in: ...latest, displayedComponents: .date)
-                            .datePickerStyle(.graphical)
-                    } else {
-                        DatePicker(title, selection: pick, displayedComponents: .date)
-                            .datePickerStyle(.graphical)
-                    }
-                    Button("Today") { pick.wrappedValue = .now; model.open = false }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                }
-                .labelsHidden()
-                .focusEffectDisabled()
-                .padding(12)
-                .environment(\.locale, Fmt.locale)
-                .environment(\.calendar, DayKey.calendar)  // Monday first, like the P&L calendar
-                .environment(\.timeZone, DayKey.calendar.timeZone)
-            }
-        }
-    }
-}
-
 /// Shared sheet chrome: title, grouped form, Cancel / confirm buttons.
 private struct SheetScaffold<Fields: View>: View {
     let title: String
@@ -493,8 +428,6 @@ struct DCASheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .environment(\.locale, Fmt.locale)
-        .environment(\.timeZone, DayKey.calendar.timeZone)
     }
 
     private var footer: String {
