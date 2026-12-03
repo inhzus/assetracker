@@ -31,7 +31,7 @@ struct HoldingDetailView: View {
                 header
                 stats
                 chart
-                if !holding.plans.isEmpty { plans }
+                plans
                 purchases
             }
             .padding(16)
@@ -66,14 +66,14 @@ struct HoldingDetailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(row.name).font(.title2.bold()).lineLimit(2)
                 HStack(spacing: 6) {
-                    Text(holding.symbol.uppercased())
+                    Text(holding.code)
                         .font(.caption.monospaced().weight(.medium))
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(.quaternary, in: Capsule())
                     Text(holding.market.displayName).font(.caption).foregroundStyle(.secondary)
                 }
                 if let q = row.quote {
-                    Text(holding.market == .fund ? "NAV \(q.displayTime)" : q.displayTime)
+                    Text(Fmt.quoteTime(q, isFund: isFund))
                         .font(.caption).foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .help(holding.market == .fund ? "NAV date" : "Quote time")
@@ -165,10 +165,6 @@ struct HoldingDetailView: View {
             HStack {
                 SectionTitle("Purchases (\(lots.count))")
                 Spacer()
-                Button(action: onAddPlan) { Label("DCA…", systemImage: "repeat") }
-                    .controlSize(.small)
-                    .help("Add a DCA plan (定投): purchases added automatically every week or every other week")
-                    .accessibilityIdentifier("addPlan")
                 Button(action: onAddLot) { Label("Add Purchase", systemImage: "plus") }
                     .controlSize(.small)
                     .help("Add a purchase of this holding")
@@ -183,9 +179,24 @@ struct HoldingDetailView: View {
 }
 
 extension HoldingDetailView {
-    private var plans: some View {
+    @ViewBuilder private var plans: some View {
+        let header = HStack {
+            SectionTitle(holding.plans.isEmpty ? "DCA" : "DCA (\(holding.plans.count))")
+            Spacer()
+            Button(action: onAddPlan) { Label("New Plan", systemImage: "repeat") }
+                .controlSize(.small)
+                .help("Add a DCA plan (定投): purchases added automatically every week or every other week")
+                .accessibilityIdentifier("addPlan")
+        }
+        if holding.plans.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                header
+                Text("No DCA plans. A plan adds a purchase automatically every week or every other week.")
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+        } else {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle("DCA")
+            header
             VStack(spacing: 0) {
                 ForEach(holding.plans) { plan in
                     DCARow(plan: plan, isFund: isFund, purchases: holding.lots.filter { $0.planID == plan.id }.count,
@@ -196,6 +207,7 @@ extension HoldingDetailView {
             }
             .padding(.vertical, 4)
             .background(.quinary, in: .rect(cornerRadius: 12))
+        }
         }
     }
 

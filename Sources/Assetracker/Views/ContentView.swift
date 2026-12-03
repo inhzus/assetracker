@@ -241,7 +241,7 @@ struct ContentView: View {
             let total = PnL.total(all.map(\.pnl))
             VStack(spacing: 0) {
                 VStack(spacing: 10) {
-                    PortfolioHeader(total: total)
+                    PortfolioHeader(total: total, staleNAVs: StaleNAVs.find(all))
                     if let err = quotes.lastError, err != ui.dismissedError {
                         ErrorBanner(message: err) { ui.dismissedError = err }
                     }

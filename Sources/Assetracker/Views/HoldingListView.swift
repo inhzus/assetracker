@@ -47,7 +47,7 @@ struct HoldingListView: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .width(min: 96, ideal: 100)
+            .width(min: 140, ideal: 180)
             .customizationID("holding")
             .disabledCustomizationBehavior(.visibility)
 
@@ -66,7 +66,7 @@ struct HoldingListView: View {
                            bottomColor: Fmt.tint(r.quote?.changePercent) ?? .secondary)
                     .help("Today's change in value")
             }
-            .width(min: 56, ideal: 60)
+            .width(min: 70, ideal: 76)
             .customizationID("today")
             .alignment(.numeric)
 
@@ -74,7 +74,7 @@ struct HoldingListView: View {
                 StackedNum(top: Fmt.num(r.pnl.marketValue), bottom: Fmt.num(r.pnl.costBasis))
                     .help("Market value / cost basis")
             }
-            .width(min: 76, ideal: 84)
+            .width(min: 80, ideal: 88)
             .customizationID("value")
             .alignment(.numeric)
 
@@ -83,7 +83,7 @@ struct HoldingListView: View {
                            bottom: Fmt.percent(r.pnl.pnlPercent),
                            bottomColor: Fmt.tint(r.pnl.pnl) ?? .secondary)
             }
-            .width(min: 60, ideal: 64)
+            .width(min: 80, ideal: 88)
             .customizationID("pnl")
             .alignment(.numeric)
 
@@ -172,7 +172,8 @@ private struct WeightCell: View {
     @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
+        // Same two-line rhythm as StackedNum: the value on the first line, the bar where the caption line sits.
+        VStack(alignment: .trailing, spacing: 1) {
             Text(share.map(Fmt.share) ?? "—").monospacedDigit()
             Capsule()
                 .fill(.quaternary)
@@ -185,6 +186,7 @@ private struct WeightCell: View {
                     }
                 }
                 .frame(maxWidth: 64)
+                .frame(height: 14)
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .trailing)

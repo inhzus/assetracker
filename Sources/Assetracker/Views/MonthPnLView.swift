@@ -546,10 +546,20 @@ struct MonthPicker: View {
 private func heat(_ entry: DailyPnL.Entry?, maxAbs: Double, isFuture: Bool, clearWhenEmpty: Bool) -> AnyShapeStyle {
     guard let entry, let tint = Fmt.tint(entry.pnl), maxAbs > 0 else {
         if clearWhenEmpty && entry == nil { return AnyShapeStyle(.clear) }
-        // Future cells get a faint placeholder so the period's shape stays readable.
-        return isFuture ? AnyShapeStyle(.quinary.opacity(0.45)) : AnyShapeStyle(.quinary)
+        // Future cells are unfilled (FutureOutline draws them) so it's clear where the past ends.
+        return isFuture ? AnyShapeStyle(.clear) : AnyShapeStyle(.quinary)
     }
     return AnyShapeStyle(tint.opacity(0.08 + 0.30 * min(1, abs(entry.pnl) / maxAbs)))
+}
+
+/// Faint outline for a cell that hasn't happened yet, keeping the period's shape readable without a fill.
+private struct FutureOutline: ViewModifier {
+    let isFuture: Bool
+    func body(content: Content) -> some View {
+        content.overlay {
+            if isFuture { RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary.opacity(0.6), lineWidth: 1) }
+        }
+    }
 }
 
 /// Ring for the current period (accent) and the selected one (gray, or a thicker accent ring when both).
@@ -602,6 +612,7 @@ private struct DayCell: View {
         .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .topLeading)
         .background(heat(entry, maxAbs: maxAbs, isFuture: isFuture, clearWhenEmpty: isWeekend),
                     in: .rect(cornerRadius: 8))
+        .modifier(FutureOutline(isFuture: isFuture && !isWeekend))
         .modifier(CellRing(isCurrent: isToday, isSelected: isSelected))
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
@@ -618,7 +629,8 @@ private struct DayCell: View {
 
 /// A month (in the year view) or a year (in the all-years view) with its P&L.
 private struct PeriodCell: View {
-    static let height: CGFloat = 76
+    /// Tall enough that a year's 3 rows of months fill the calendar area instead of leaving a gap below.
+    static let height: CGFloat = 104
     let key: String
     let title: String
     /// "month" or "year"
@@ -638,9 +650,9 @@ private struct PeriodCell: View {
             if let entry {
                 Group {
                     Text(Fmt.signed(entry.pnl, digits: abs(entry.pnl) >= 100_000 ? 0 : 2))
-                        .font(.title3.weight(.semibold))
+                        .font(.title2.weight(.semibold))
                     Text(Fmt.percent(entry.percent))
-                        .font(.caption)
+                        .font(.callout)
                 }
                 .foregroundStyle(Fmt.color(entry.pnl))
                 .monospacedDigit()
@@ -652,6 +664,7 @@ private struct PeriodCell: View {
         .padding(8)
         .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .topLeading)
         .background(heat(entry, maxAbs: maxAbs, isFuture: isFuture, clearWhenEmpty: false), in: .rect(cornerRadius: 8))
+        .modifier(FutureOutline(isFuture: isFuture))
         .modifier(CellRing(isCurrent: isCurrent, isSelected: isSelected))
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)

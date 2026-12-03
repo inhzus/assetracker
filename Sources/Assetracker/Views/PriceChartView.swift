@@ -159,9 +159,16 @@ struct PriceChartView: View {
         .chartYScale(domain: yDomain(points, purchases))
         .chartXScale(domain: xDomain(points, purchases))
         .chartXAxis {
+            // Spans longer than ~5 months label months with their year ("Feb '26"), so a 1Y chart isn't ambiguous.
+            let domain = xDomain(points, purchases)
+            let long = domain.upperBound.timeIntervalSince(domain.lowerBound) > 150 * 86_400
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisGridLine()
-                AxisValueLabel(format: Fmt.axisDay, collisionResolution: .greedy)
+                if long {
+                    AxisValueLabel(format: Fmt.axisMonth, collisionResolution: .greedy)
+                } else {
+                    AxisValueLabel(format: Fmt.axisDay, collisionResolution: .greedy)
+                }
             }
         }
         .chartXSelection(value: $local.selectedDate)

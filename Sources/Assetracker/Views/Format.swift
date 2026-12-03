@@ -46,6 +46,27 @@ enum Fmt {
     static func date(_ d: Date) -> String { d.formatted(style(.dateTime.year().month(.abbreviated).day())) }
     /// Chart axis labels: "Oct 18"
     static var axisDay: Date.FormatStyle { style(.dateTime.month(.abbreviated).day()) }
+    /// Chart axis labels for long ranges: "Feb '26"
+    static var axisMonth: Date.VerbatimFormatStyle {
+        Date.VerbatimFormatStyle(format: "\(month: .abbreviated) '\(year: .twoDigits)", locale: locale,
+                                 timeZone: DayKey.calendar.timeZone, calendar: Calendar(identifier: .gregorian))
+    }
+    /// The quote's trading day as a `yyyy-MM-dd` key: stock rows carry `yyyyMMddHHmmss`, fund rows `yyyy-MM-dd`.
+    static func quoteDay(_ q: Quote) -> String? {
+        let t = q.time
+        if t.count == 14, t.allSatisfy(\.isNumber) {
+            let c = Array(t)
+            return "\(String(c[0..<4]))-\(String(c[4..<6]))-\(String(c[6..<8]))"
+        }
+        return t.count == 10 && DayKey.date(t) != nil ? t : nil
+    }
+    /// When the quote is from: "NAV · Wed, Dec 2" for funds, "Thu, Dec 3 · 15:00" for stocks.
+    static func quoteTime(_ q: Quote, isFund: Bool) -> String {
+        guard let day = quoteDay(q) else { return q.displayTime }
+        if isFund { return "NAV · \(dayTitle(day))" }
+        let c = Array(q.time)
+        return c.count == 14 ? "\(dayTitle(day)) · \(String(c[8..<10])):\(String(c[10..<12]))" : dayTitle(day)
+    }
     /// Monday-first single-letter weekday names in English.
     static var weekdaySymbols: [String] {
         var cal = Calendar(identifier: .gregorian)
