@@ -22,8 +22,8 @@ private let lsjz = #"{"Data":{"LSJZList":[{"FSRQ":"2026-12-02","DWJZ":"2.9780","
     }
 
     @Test func mergesRawClosesWithAdjustedChange() {
-        let raw = GtimgKlineAPI.parseCloses(Data(rawKline.utf8), symbol: "sh600519")
-        let adj = GtimgKlineAPI.parseCloses(Data(qfqKline.utf8), symbol: "sh600519")
+        let raw = GtimgKlineAPI.parseCloses(Data(rawKline.utf8), symbol: "sh600519")!
+        let adj = GtimgKlineAPI.parseCloses(Data(qfqKline.utf8), symbol: "sh600519")!
         #expect(raw.count == 3 && adj.count == 3)
         let bars = GtimgKlineAPI.merge(raw: raw, adjusted: adj)
         #expect(bars.map(\.close) == [100, 110, 99])
@@ -33,10 +33,26 @@ private let lsjz = #"{"Data":{"LSJZList":[{"FSRQ":"2026-12-02","DWJZ":"2.9780","
     }
 
     @Test func parsesFundNav() {
-        let (bars, total) = EastmoneyNavAPI.parse(Data(lsjz.utf8))
+        let (bars, total) = EastmoneyNavAPI.parse(Data(lsjz.utf8))!
         #expect(total == 61)
         #expect(bars == [DailyBar(date: "2026-12-01", close: 2.982, changePercent: nil),
                          DailyBar(date: "2026-12-02", close: 2.978, changePercent: -0.0013)])
+    }
+
+    @Test func fallsBackToRawChangeWithoutAdjustedCloses() {
+        let raw = GtimgKlineAPI.parseCloses(Data(rawKline.utf8), symbol: "sh600519")!
+        let bars = GtimgKlineAPI.merge(raw: raw, adjusted: [])
+        #expect(bars[0].changePercent == nil)
+        #expect(abs(bars[1].changePercent! - 0.1) < 1e-12)
+    }
+
+    @Test func blockPagesAreNotEmptyHistory() {
+        let waf = Data(#"<!DOCTYPE html><html><head><script>window.location.href="https://waf.tencent.com/501page.html"</script></head></html>"#.utf8)
+        #expect(GtimgKlineAPI.parseCloses(waf, symbol: "sh600519") == nil)
+        #expect(GtimgKlineAPI.parseCloses(Data(rawKline.utf8), symbol: "sz000001") == nil)
+        #expect(EastmoneyNavAPI.parse(waf) == nil)
+        let empty = #"{"code":0,"msg":"","data":{"sh600519":{"day":[]}}}"#
+        #expect(GtimgKlineAPI.parseCloses(Data(empty.utf8), symbol: "sh600519")?.isEmpty == true)
     }
 }
 
@@ -110,5 +126,20 @@ private let lsjz = #"{"Data":{"LSJZList":[{"FSRQ":"2026-12-02","DWJZ":"2.9780","
         await book.ensure(["sh600519"], from: "2026-12-01")
         #expect(book.lastError?.contains("SH600519") == true)
         #expect(cache.coverage("sh600519") == nil)
+    }
+
+    @Test func historyLoadsWindowWithoutReplacingBars() async {
+        let clock = FakeClock("2026-12-03 10:00")
+        let log = CallLog<Call>()
+        let cache = MarketCache(url: nil)
+        let book = HistoryBook(cache: cache, fetcher: Self.fakeFetcher(log), now: { clock.now })
+        await book.ensure(["sh600519"], from: "2026-12-01")
+        let windowed = book.bars["sh600519"]
+
+        let full = await book.history("sh600519", from: "2026-10-01")
+        #expect(full.first?.date == "2026-10-01")
+        #expect(full.last?.date == "2026-12-02")
+        #expect(book.bars["sh600519"] == windowed)
+        #expect(log.all.last == ["sh600519", "2026-10-01", "2026-11-15"])
     }
 }

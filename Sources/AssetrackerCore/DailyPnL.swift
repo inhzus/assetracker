@@ -93,7 +93,7 @@ public enum DailyPnL {
     }
 
     /// History bars, plus the quote as a bar for its own day if history doesn't already cover that day.
-    static func series(_ bars: [DailyBar], quote: Quote?) -> [DailyBar] {
+    public static func series(_ bars: [DailyBar], quote: Quote?) -> [DailyBar] {
         var out = bars.sorted { $0.date < $1.date }
         if let q = quote, q.price > 0, let day = DayKey.fromQuoteTime(q.time),
            !out.contains(where: { $0.date == day }) {

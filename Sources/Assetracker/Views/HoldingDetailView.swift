@@ -17,6 +17,10 @@ struct HoldingDetailView: View {
         VStack(spacing: 0) {
             header
             Form {
+                Section("Price") {
+                    PriceChartView(holding: holding, quote: row.quote)
+                }
+
                 Section("Position") {
                     LabeledContent("Units", value: Fmt.num(p.shares))
                     LabeledContent("Avg cost", value: Fmt.num(p.avgCost, digits: 4))

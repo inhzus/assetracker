@@ -64,6 +64,17 @@ To test with a throwaway portfolio instead of your real one:
 open --env ASSETRACKER_DATA=/tmp/test-portfolio.json build/Assetracker.app
 ```
 
+## Market data sources
+
+Only use Tencent (gtimg) APIs for exchange-traded quotes and history. Don't add other providers (Sina, Eastmoney
+k-line, etc.) for stocks/ETFs. The one exception is off-exchange fund NAV history, which Tencent doesn't offer
+and which comes from Eastmoney.
+
+- Realtime quotes: `qt.gtimg.cn`.
+- Daily k-lines: `https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=<symbol>,day,<from>,<to>,<count>,<qfq|>`.
+  Use the `ifzq.gtimg.cn` host. `web.ifzq.gtimg.cn` serves a WAF block page (HTTP 501, HTML) instead of JSON.
+- `kline/mkline?param=<symbol>,m1` is 1-minute intraday bars for the current session only, not daily history.
+
 ## Market data cache
 
 Backend responses are cached in SQLite at `~/Library/Application Support/Assetracker/cache.sqlite`
@@ -75,8 +86,8 @@ Backend responses are cached in SQLite at `~/Library/Application Support/Assetra
   fetched once; today's partial bar is never stored. Fund NAVs can be published late, so a fund's coverage
   only extends to the last NAV actually received, and the tail is re-checked at most every 5 minutes.
 
-Sources: stocks/ETFs use `web.ifzq.gtimg.cn` daily k-lines (unadjusted close, change from forward-adjusted
-closes so ex-dividend days aren't losses). Off-exchange funds use `api.fund.eastmoney.com/f10/lsjz`.
+Sources: stocks/ETFs use Tencent `ifzq.gtimg.cn` daily k-lines (unadjusted close, change from forward-adjusted
+closes so ex-dividend days aren't losses, falling back to the raw change if the adjusted request fails). Off-exchange funds use `api.fund.eastmoney.com/f10/lsjz`.
 
 Use a throwaway cache along with a throwaway portfolio:
 

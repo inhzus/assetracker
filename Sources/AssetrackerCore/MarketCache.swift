@@ -74,6 +74,13 @@ public final class MarketCache {
                 try db.setUserVersion(1)
             }
         }
+        if db.userVersion < 2 {
+            // Blocked responses used to be cached as "no trading days"; forget coverage with no bars behind it.
+            try db.transaction {
+                try db.exec("DELETE FROM bar_coverage WHERE symbol NOT IN (SELECT DISTINCT symbol FROM daily_bars)")
+                try db.setUserVersion(2)
+            }
+        }
     }
 
     // MARK: Quotes

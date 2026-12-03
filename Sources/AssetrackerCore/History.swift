@@ -74,19 +74,31 @@ public enum DayKey {
     }
 }
 
-/// Daily k-line endpoint for exchange-traded symbols (`sh`/`sz`/`bj`).
+enum HTTP {
+    static func get(_ url: URL) async throws -> Data {
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
+        return data
+    }
+}
+
+/// Tencent daily k-line endpoint for exchange-traded symbols (`sh`/`sz`/`bj`).
+/// Use the `ifzq.gtimg.cn` host: `web.ifzq.gtimg.cn` answers with a WAF block page (HTTP 501).
 public enum GtimgKlineAPI {
     public static func url(symbol: String, from: String, to: String, adjusted: Bool) -> URL {
         // The count caps how many bars come back; ~250 trading days a year.
         let days = max(30, min(2000, DayKey.range(from, to).count))
-        return URL(string: "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=\(symbol),day,\(from),\(to),\(days),\(adjusted ? "qfq" : "")")!
+        return URL(string: "https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=\(symbol),day,\(from),\(to),\(days),\(adjusted ? "qfq" : "")")!
     }
 
-    /// Returns `(date, close)` pairs from a response, oldest first.
-    public static func parseCloses(_ data: Data, symbol: String) -> [(String, Double)] {
+    /// Returns `(date, close)` pairs from a response, oldest first, or nil when the body isn't a k-line
+    /// response for `symbol` (e.g. an HTML block page served with HTTP 200).
+    public static func parseCloses(_ data: Data, symbol: String) -> [(String, Double)]? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let all = root["data"] as? [String: Any],
-              let entry = all[symbol] as? [String: Any] else { return [] }
+              let entry = all[symbol] as? [String: Any] else { return nil }
         let rows = (entry["qfqday"] as? [Any]) ?? (entry["day"] as? [Any]) ?? []
         return rows.compactMap { row in
             guard let r = row as? [Any], r.count > 2,
@@ -97,31 +109,29 @@ public enum GtimgKlineAPI {
     }
 
     /// Unadjusted closes, with the change computed from forward-adjusted closes so ex-dividend days
-    /// don't look like losses. The first bar has no predecessor and gets a nil change.
+    /// don't look like losses. Days the adjusted series doesn't cover fall back to the raw change.
+    /// The first bar has no predecessor and gets a nil change.
     public static func merge(raw: [(String, Double)], adjusted: [(String, Double)]) -> [DailyBar] {
         var change: [String: Double] = [:]
         for i in adjusted.indices.dropFirst() where adjusted[i - 1].1 > 0 {
             change[adjusted[i].0] = adjusted[i].1 / adjusted[i - 1].1 - 1
         }
-        return raw.map { DailyBar(date: $0.0, close: $0.1, changePercent: change[$0.0]) }
+        return raw.indices.map { i in
+            let (date, close) = raw[i]
+            let fallback = i > 0 && raw[i - 1].1 > 0 ? close / raw[i - 1].1 - 1 : nil
+            return DailyBar(date: date, close: close, changePercent: change[date] ?? fallback)
+        }
     }
 
     public static func fetch(symbol: String, from: String, to: String) async throws -> [DailyBar] {
         // Look back a little so the first requested day has a predecessor to compute its change.
         let lookback = DayKey.adding(-15, to: from)
-        async let raw = get(url(symbol: symbol, from: lookback, to: to, adjusted: false))
-        async let adj = get(url(symbol: symbol, from: lookback, to: to, adjusted: true))
-        let bars = merge(raw: parseCloses(try await raw, symbol: symbol),
-                         adjusted: parseCloses(try await adj, symbol: symbol))
-        return bars.filter { $0.date >= from && $0.date <= to }
-    }
-
-    private static func get(_ url: URL) async throws -> Data {
-        var req = URLRequest(url: url, timeoutInterval: 15)
-        req.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
-        return data
+        async let raw = HTTP.get(url(symbol: symbol, from: lookback, to: to, adjusted: false))
+        async let adj = HTTP.get(url(symbol: symbol, from: lookback, to: to, adjusted: true))
+        guard let rawCloses = parseCloses(try await raw, symbol: symbol) else { throw URLError(.cannotParseResponse) }
+        // Adjusted closes only refine ex-dividend days; without them the change comes from raw closes.
+        let adjCloses = (try? await adj).flatMap { parseCloses($0, symbol: symbol) } ?? []
+        return merge(raw: rawCloses, adjusted: adjCloses).filter { $0.date >= from && $0.date <= to }
     }
 }
 
@@ -133,11 +143,12 @@ public enum EastmoneyNavAPI {
         URL(string: "https://api.fund.eastmoney.com/f10/lsjz?fundCode=\(code)&pageIndex=\(page)&pageSize=\(pageSize)&startDate=\(from)&endDate=\(to)")!
     }
 
-    /// Returns the page's bars (oldest first) and the total row count.
-    public static func parse(_ data: Data) -> (bars: [DailyBar], total: Int) {
+    /// Returns the page's bars (oldest first) and the total row count, or nil when the body isn't an
+    /// NAV history response.
+    public static func parse(_ data: Data) -> (bars: [DailyBar], total: Int)? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let d = root["Data"] as? [String: Any],
-              let list = d["LSJZList"] as? [[String: Any]] else { return ([], 0) }
+              let list = d["LSJZList"] as? [[String: Any]] else { return nil }
         let total = (root["TotalCount"] as? Int) ?? list.count
         let bars: [DailyBar] = list.compactMap { row in
             guard let date = row["FSRQ"] as? String,
@@ -157,7 +168,7 @@ public enum EastmoneyNavAPI {
             req.setValue("https://fundf10.eastmoney.com/", forHTTPHeaderField: "Referer")
             let (data, resp) = try await URLSession.shared.data(for: req)
             if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
-            let (bars, total) = parse(data)
+            guard let (bars, total) = parse(data) else { throw URLError(.cannotParseResponse) }
             all += bars
             if bars.isEmpty || page * pageSize >= total { break }
             page += 1
@@ -209,10 +220,27 @@ public final class HistoryBook {
     /// Makes sure bars from `from` (minus a short lookback) through yesterday are cached for each symbol,
     /// then publishes them in `bars`. Past days are fetched once; today's partial bar is never stored.
     public func ensure(_ symbols: [String], from: String) async {
-        let today = DayKey.key(now())
-        let yesterday = DayKey.adding(-1, to: today)
+        let yesterday = DayKey.adding(-1, to: DayKey.key(now()))
         let start = DayKey.adding(-Self.lookbackDays, to: from)
         let symbols = Array(Set(symbols)).sorted()
+        await fill(symbols, start: start)
+
+        var loaded: [String: [DailyBar]] = [:]
+        for s in symbols { loaded[s] = cache.bars(s, from: start, to: yesterday) }
+        bars = loaded
+    }
+
+    /// Bars for one symbol from `from` through yesterday, fetching what isn't cached. Unlike `ensure`,
+    /// this leaves `bars` alone, so it can load a different window (e.g. a holding's whole life).
+    public func history(_ symbol: String, from: String) async -> [DailyBar] {
+        await fill([symbol], start: from)
+        return cache.bars(symbol, from: from, to: DayKey.adding(-1, to: DayKey.key(now())))
+    }
+
+    /// Fetches and caches whatever is missing between `start` and yesterday for each symbol.
+    private func fill(_ symbols: [String], start: String) async {
+        let today = DayKey.key(now())
+        let yesterday = DayKey.adding(-1, to: today)
 
         var gaps: [Gap] = []
         for s in symbols {
@@ -258,10 +286,6 @@ public final class HistoryBook {
             let names = Array(Set(failed)).sorted().map { $0.uppercased() }
             lastError = names.isEmpty ? nil : "History fetch failed for: \(names.joined(separator: ", "))"
         }
-
-        var loaded: [String: [DailyBar]] = [:]
-        for s in symbols { loaded[s] = cache.bars(s, from: start, to: yesterday) }
-        bars = loaded
     }
 
     private func apply(_ g: Gap, _ fetched: [DailyBar], attempted: Date) {
