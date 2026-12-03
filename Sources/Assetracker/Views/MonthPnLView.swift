@@ -227,46 +227,65 @@ struct MonthPnLView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder
     private func titleRow(start: String) -> some View {
-        let current = DayKey.monthStart(DayKey.key(.now))
-        HStack(spacing: 8) {
-            switch zoom {
-            case .month:
-                pickerButton(Fmt.monthTitle(start), help: "Choose a month") {
-                    MonthPicker(shown: start, current: current, latest: current) { key in
-                        show(key)
-                        local.showPicker = false
-                    }
-                }
-            case .year:
-                pickerButton(Fmt.year(start), help: "Choose a year") {
-                    YearPicker(shown: start, first: min(firstYearStart, start), current: DayKey.yearStart(current)) { key in
-                        show(key)
-                        local.showPicker = false
-                    }
-                }
-            case .all:
-                Text("All Years").font(.title2.weight(.semibold))
-                    .fixedSize()
-                    .accessibilityIdentifier("periodTitle")
+        // A hidden widest-case label pins the row's width, so switching views or loading never changes which
+        // header layout fits (and the zoom switch stays put).
+        ZStack(alignment: .leading) {
+            HStack(spacing: 8) {
+                titleLabel(Fmt.monthTitle(String(start.prefix(4)) + "-09-01"), chevron: true)
+                ProgressView().controlSize(.small)
             }
-            if history.isLoading { ProgressView().controlSize(.small) }
+            .hidden()
+            .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                title(start: start)
+                ProgressView().controlSize(.small).opacity(history.isLoading ? 1 : 0)
+            }
         }
     }
 
-    /// The period title, opening `picker` in a popover.
-    private func pickerButton<P: View>(_ title: String, help: String, @ViewBuilder picker: @escaping () -> P) -> some View {
-        Button { local.showPicker.toggle() } label: {
-            HStack(spacing: 6) {
-                Text(title).font(.title2.weight(.semibold))
+    @ViewBuilder
+    private func title(start: String) -> some View {
+        let current = DayKey.monthStart(DayKey.key(.now))
+        switch zoom {
+        case .month:
+            pickerButton(Fmt.monthTitle(start), help: "Choose a month") {
+                MonthPicker(shown: start, current: current, latest: current) { key in
+                    show(key)
+                    local.showPicker = false
+                }
+            }
+        case .year:
+            pickerButton(Fmt.year(start), help: "Choose a year") {
+                YearPicker(shown: start, first: min(firstYearStart, start), current: DayKey.yearStart(current)) { key in
+                    show(key)
+                    local.showPicker = false
+                }
+            }
+        case .all:
+            titleLabel("All Years", chevron: false)
+                .accessibilityIdentifier("periodTitle")
+        }
+    }
+
+    /// The period title text, with the picker chevron when it opens one.
+    private func titleLabel(_ title: String, chevron: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(.title2.weight(.semibold))
+            if chevron {
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(local.showPicker ? 180 : 0))
             }
-            .fixedSize()
-            .contentShape(.rect)
+        }
+        .fixedSize()
+    }
+
+    /// The period title, opening `picker` in a popover.
+    private func pickerButton<P: View>(_ title: String, help: String, @ViewBuilder picker: @escaping () -> P) -> some View {
+        Button { local.showPicker.toggle() } label: {
+            titleLabel(title, chevron: true).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .help(help)
@@ -275,39 +294,40 @@ struct MonthPnLView: View {
                  content: picker)
     }
 
-    /// Previous / Today / Next in one glass capsule; hidden in the all-years view.
-    @ViewBuilder
+    /// Previous / Today / Next in one glass capsule. Invisible and inert in the all-years view, but it keeps its
+    /// space so the controls beside it don't move when switching views.
     private var nav: some View {
-        if zoom != .all {
-            HStack(spacing: 0) {
-                Button { shift(-1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 22, height: 18)
-                }
-                .help("Previous \(stepUnit) (⌘←)")
-                .accessibilityLabel("Previous \(stepUnit)")
-                .accessibilityIdentifier("prevPeriod")
-                Divider().frame(height: 14)
-                Button("Today") { local.anchor = nil; local.selected = nil }
-                    .padding(.horizontal, 4)
-                    .disabled(isCurrent && local.selected == nil)
-                    .help("Jump to the current \(stepUnit)")
-                    .accessibilityIdentifier("today")
-                Divider().frame(height: 14)
-                Button { shift(1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 22, height: 18)
-                }
-                .disabled(isCurrent)
-                .help("Next \(stepUnit) (⌘→)")
-                .accessibilityLabel("Next \(stepUnit)")
-                .accessibilityIdentifier("nextPeriod")
+        HStack(spacing: 0) {
+            Button { shift(-1) } label: {
+                Image(systemName: "chevron.left").frame(width: 22, height: 18)
             }
-            .buttonStyle(.borderless)
-            .fontWeight(.medium)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .fixedSize()
+            .help("Previous \(stepUnit) (⌘←)")
+            .accessibilityLabel("Previous \(stepUnit)")
+            .accessibilityIdentifier("prevPeriod")
+            Divider().frame(height: 14)
+            Button("Today") { local.anchor = nil; local.selected = nil }
+                .padding(.horizontal, 4)
+                .disabled(isCurrent && local.selected == nil)
+                .help("Jump to the current \(stepUnit)")
+                .accessibilityIdentifier("today")
+            Divider().frame(height: 14)
+            Button { shift(1) } label: {
+                Image(systemName: "chevron.right").frame(width: 22, height: 18)
+            }
+            .disabled(isCurrent)
+            .help("Next \(stepUnit) (⌘→)")
+            .accessibilityLabel("Next \(stepUnit)")
+            .accessibilityIdentifier("nextPeriod")
         }
+        .buttonStyle(.borderless)
+        .fontWeight(.medium)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .fixedSize()
+        .opacity(zoom == .all ? 0 : 1)
+        .disabled(zoom == .all)
+        .accessibilityHidden(zoom == .all)
     }
 
     /// ⌘← / ⌘→ live on hidden buttons so they're registered once, whichever header layout is shown.
