@@ -2,11 +2,41 @@ import SwiftUI
 import Charts
 import AssetrackerCore
 
-/// Daily closing price since just before the first buy, with a marker at each buy's date and cost.
+/// Time span shown by `PriceChartView`. `all` starts just before the first buy.
+enum ChartRange: String, CaseIterable, Identifiable {
+    case m1 = "1M", m3 = "3M", m6 = "6M", y1 = "1Y", y3 = "3Y", all = "All"
+    var id: String { rawValue }
+
+    /// Calendar days back from today, or nil for `all`.
+    var days: Int? {
+        switch self {
+        case .m1: 30
+        case .m3: 91
+        case .m6: 182
+        case .y1: 365
+        case .y3: 1095
+        case .all: nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .m1: "Last month"
+        case .m3: "Last 3 months"
+        case .m6: "Last 6 months"
+        case .y1: "Last year"
+        case .y3: "Last 3 years"
+        case .all: "Since first buy"
+        }
+    }
+}
+
+/// Daily closing price over the chosen range (by default since just before the first buy), with a marker at each buy's date and cost.
 struct PriceChartView: View {
     @Environment(HistoryBook.self) private var history
     let holding: Holding
     let quote: Quote?
+    var range: ChartRange = .all
     /// Average cost per unit, drawn as a dashed reference line.
     var avgCost: Double? = nil
 
@@ -16,6 +46,8 @@ struct PriceChartView: View {
     private final class LocalState: ObservableObject {
         @Published var bars: [DailyBar] = []
         @Published var loaded = false
+        /// Symbol `bars` belong to, so a newly selected holding never shows the previous one's line.
+        @Published var symbol = ""
         @Published var selectedDate: Date?
     }
 
@@ -33,18 +65,28 @@ struct PriceChartView: View {
     }
 
     /// Earliest buy day, a few days earlier so the first buy has some line before it.
-    private var startKey: String? {
+    private var firstBuyKey: String? {
         holding.lots.map(\.date).min().map { DayKey.adding(-5, to: DayKey.key($0)) }
     }
 
+    /// First day to show: a fixed span back from today, or just before the first buy for `all`.
+    private var startKey: String? {
+        guard let days = range.days else { return firstBuyKey }
+        return DayKey.adding(-days, to: DayKey.key(.now))
+    }
+
+    private var startDate: Date? { startKey.flatMap(DayKey.date) }
+
     private var points: [Point] {
-        DailyPnL.series(local.bars, quote: quote).compactMap { b in
+        let start = startKey ?? ""
+        return DailyPnL.series(local.bars.filter { $0.date >= start }, quote: quote).compactMap { b in
             DayKey.date(b.date).map { Point(date: $0, price: b.close) }
         }
     }
 
     private var buys: [Buy] {
-        holding.lots.compactMap { lot in
+        let start = startKey ?? ""
+        return holding.lots.filter { DayKey.key($0.date) >= start }.compactMap { lot in
             DayKey.date(DayKey.key(lot.date)).map {
                 Buy(id: lot.id, date: $0, cost: lot.costPerUnit, units: lot.shares)
             }
@@ -67,14 +109,19 @@ struct PriceChartView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 180)
+        .frame(maxWidth: .infinity, minHeight: 240)
         .task(id: "\(holding.symbol)|\(startKey ?? "")") {
-            local.loaded = false
+            if local.symbol != holding.symbol {
+                local.bars = []
+                local.loaded = false
+            }
+            // Old bars stay on screen while the new range loads; the spinner only shows when empty.
             if let startKey {
                 local.bars = await history.history(holding.symbol, from: startKey)
             } else {
                 local.bars = []
             }
+            local.symbol = holding.symbol
             local.loaded = true
         }
     }
@@ -112,7 +159,7 @@ struct PriceChartView: View {
         .chartYScale(domain: yDomain(points, buys))
         .chartXScale(domain: xDomain(points, buys))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+            AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisGridLine()
                 AxisValueLabel(format: Fmt.axisDay, collisionResolution: .greedy)
             }
@@ -131,9 +178,11 @@ struct PriceChartView: View {
                     Text("Avg cost \(Fmt.num(avgCost, digits: digits))")
                 }
             }
-            HStack(spacing: 4) {
-                Image(systemName: "triangle.fill").font(.system(size: 7)).foregroundStyle(Fmt.color(1))
-                Text("Buy")
+            if !buys.isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "triangle.fill").font(.system(size: 7)).foregroundStyle(Fmt.color(1))
+                    Text("Buy")
+                }
             }
             Spacer()
         }
@@ -154,7 +203,7 @@ struct PriceChartView: View {
 
     /// Covers the line and every buy, padded a day each side so edge markers aren't clipped.
     private func xDomain(_ points: [Point], _ buys: [Buy]) -> ClosedRange<Date> {
-        let dates = points.map(\.date) + buys.map(\.date)
+        let dates = points.map(\.date) + buys.map(\.date) + (range == .all ? [] : startDate.map { [$0] } ?? [])
         let lo = dates.min() ?? .now, hi = dates.max() ?? .now
         return lo.addingTimeInterval(-86_400)...hi.addingTimeInterval(86_400)
     }

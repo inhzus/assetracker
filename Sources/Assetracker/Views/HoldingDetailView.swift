@@ -13,6 +13,7 @@ struct HoldingDetailView: View {
     let onCopyCode: () -> Void
     let onDelete: () -> Void
 
+    @AppStorage("priceChartRange") private var range: ChartRange = .all
     @StateObject private var local = LocalState()
     private final class LocalState: ObservableObject {
         @Published var pendingDelete: Lot?
@@ -43,42 +44,42 @@ struct HoldingDetailView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top) {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(row.name).font(.title2.bold()).lineLimit(2)
-                Spacer()
-                Menu {
-                    Button("Add Buy…", systemImage: "plus", action: onAddLot)
-                    Button("Copy Code", systemImage: "doc.on.doc", action: onCopyCode)
-                    Divider()
-                    Button("Delete Holding…", systemImage: "trash", role: .destructive, action: onDelete)
-                } label: {
-                    Image(systemName: "ellipsis.circle").imageScale(.large)
+                HStack(spacing: 6) {
+                    Text(holding.symbol.uppercased())
+                        .font(.caption.monospaced().weight(.medium))
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(.quaternary, in: Capsule())
+                    Text(holding.market.displayName).font(.caption).foregroundStyle(.secondary)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More actions")
-            }
-            HStack(spacing: 6) {
-                Text(holding.symbol.uppercased())
-                    .font(.caption.monospaced().weight(.medium))
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(.quaternary, in: Capsule())
-                Text(holding.market.displayName).font(.caption).foregroundStyle(.secondary)
                 if let q = row.quote {
-                    Text(holding.market == .fund ? "· NAV \(q.displayTime)" : "· \(q.displayTime)")
+                    Text(holding.market == .fund ? "NAV \(q.displayTime)" : q.displayTime)
                         .font(.caption).foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .help(holding.market == .fund ? "NAV date" : "Quote time")
                 }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 4) {
                 Text(Fmt.num(row.pnl.price, digits: row.priceDigits))
                     .font(.largeTitle.weight(.semibold)).monospacedDigit()
+                    .lineLimit(1)
                 ChangePill(value: row.quote?.changePercent)
             }
-            .padding(.top, 2)
+            Menu {
+                Button("Add Buy…", systemImage: "plus", action: onAddLot)
+                Button("Copy Code", systemImage: "doc.on.doc", action: onCopyCode)
+                Divider()
+                Button("Delete Holding…", systemImage: "trash", role: .destructive, action: onDelete)
+            } label: {
+                Image(systemName: "ellipsis.circle").imageScale(.large)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More actions")
         }
     }
 
@@ -91,19 +92,14 @@ struct HoldingDetailView: View {
                     .accessibilityIdentifier("holdingPnL")
                 Stat(title: "Today", value: Fmt.signed(p.dayChange), detail: Fmt.percent(row.quote?.changePercent),
                      color: Fmt.color(p.dayChange), prominent: true)
+                Stat(title: "Market value", value: Fmt.money(p.marketValue), prominent: true)
             }
             Divider()
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                GridRow {
-                    Stat(title: "Market value", value: Fmt.money(p.marketValue))
-                    Stat(title: "Invested", value: Fmt.money(p.invested))
-                    Stat(title: "Weight", value: totalValue > 0 ? p.marketValue.map { Fmt.share($0 / totalValue) } ?? "—" : "—")
-                }
-                GridRow {
-                    Stat(title: "Units", value: Fmt.num(p.shares))
-                    Stat(title: "Avg cost", value: Fmt.num(p.avgCost, digits: row.priceDigits))
-                    Color.clear.frame(height: 0)
-                }
+            HStack(alignment: .top, spacing: 12) {
+                Stat(title: "Invested", value: Fmt.money(p.invested))
+                Stat(title: "Weight", value: totalValue > 0 ? p.marketValue.map { Fmt.share($0 / totalValue) } ?? "—" : "—")
+                Stat(title: "Units", value: Fmt.num(p.shares))
+                Stat(title: "Avg cost", value: Fmt.num(p.avgCost, digits: row.priceDigits))
             }
         }
         .padding(12)
@@ -113,8 +109,20 @@ struct HoldingDetailView: View {
 
     private var chart: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle("Since first buy")
-            PriceChartView(holding: holding, quote: row.quote,
+            HStack {
+                SectionTitle(range.title)
+                Spacer()
+                Picker("Range", selection: $range) {
+                    ForEach(ChartRange.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
+                .help("Chart time range")
+                .accessibilityIdentifier("chartRange")
+            }
+            PriceChartView(holding: holding, quote: row.quote, range: range,
                            avgCost: row.pnl.shares > 0 ? row.pnl.avgCost : nil)
                 .padding(12)
                 .background(.quinary, in: .rect(cornerRadius: 12))
@@ -132,25 +140,78 @@ struct HoldingDetailView: View {
                     .help("Add a buy (records another purchase of this holding)")
                     .accessibilityIdentifier("addLot")
             }
-            VStack(spacing: 0) {
-                ForEach(lots) { lot in
-                    LotRow(lot: lot, price: row.pnl.price, digits: row.priceDigits)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .contentShape(.rect)
-                        .onTapGesture(count: 2) { onEditLot(lot) }
-                        .contextMenu {
-                            Button("Edit…", systemImage: "pencil") { onEditLot(lot) }
-                            Button("Delete…", systemImage: "trash", role: .destructive) {
-                                local.pendingDelete = lot
-                            }
-                        }
-                    if lot.id != lots.last?.id { Divider().padding(.leading, 12) }
-                }
+            ViewThatFits(in: .horizontal) {
+                lotTable(lots)
+                lotList(lots)
             }
             .background(.quinary, in: .rect(cornerRadius: 12))
             Text("Double-click a buy to edit it, or right-click for more.")
                 .font(.caption).foregroundStyle(.tertiary)
+        }
+    }
+}
+
+extension HoldingDetailView {
+    private func lotActions(_ lot: Lot) -> some View {
+        Group {
+            Button("Edit…", systemImage: "pencil") { onEditLot(lot) }
+            Button("Delete…", systemImage: "trash", role: .destructive) { local.pendingDelete = lot }
+        }
+    }
+
+    /// One line per buy in aligned columns; used when the panel is wide enough.
+    private func lotTable(_ lots: [Lot]) -> some View {
+        let price = row.pnl.price, digits = row.priceDigits
+        return Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 0) {
+            GridRow {
+                Text("Date").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Units")
+                Text("Cost/unit")
+                Text("Amount")
+                Text("P&L")
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 6)
+            Divider()
+            ForEach(lots) { lot in
+                let pnl = price.map { lot.shares * $0 - lot.amount }
+                GridRow {
+                    Text(Fmt.date(lot.date)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(Fmt.num(lot.shares))
+                    Text(Fmt.num(lot.costPerUnit, digits: digits))
+                    Text(Fmt.money(lot.amount))
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(Fmt.signed(pnl))
+                        Text(Fmt.percent(pnl.map { $0 / lot.amount })).font(.caption)
+                    }
+                    .foregroundStyle(Fmt.tint(pnl) ?? .secondary)
+                }
+                .padding(.vertical, 6)
+                .contentShape(.rect)
+                .onTapGesture(count: 2) { onEditLot(lot) }
+                .contextMenu { lotActions(lot) }
+                .help("Double-click to edit")
+                if lot.id != lots.last?.id { Divider() }
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+    }
+
+    /// Two-line rows; fallback when the panel is dragged narrow.
+    private func lotList(_ lots: [Lot]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(lots) { lot in
+                LotRow(lot: lot, price: row.pnl.price, digits: row.priceDigits)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .contentShape(.rect)
+                    .onTapGesture(count: 2) { onEditLot(lot) }
+                    .contextMenu { lotActions(lot) }
+                if lot.id != lots.last?.id { Divider().padding(.leading, 12) }
+            }
         }
     }
 }

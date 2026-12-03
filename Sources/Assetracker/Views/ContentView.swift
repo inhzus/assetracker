@@ -181,7 +181,7 @@ struct ContentView: View {
                             .layoutPriority(1)
                         if ui.showInspector {
                             inspector(all)
-                                .frame(minWidth: 300, idealWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
+                                .frame(minWidth: 460, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                     // Without this the split shrinks to its ideal height and gets centred in the window.

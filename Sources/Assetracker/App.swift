@@ -28,10 +28,10 @@ struct AssetrackerApp: App {
                 .environment(store)
                 .environment(quotes)
                 .environment(history)
-                .frame(minWidth: 720, minHeight: 440)
+                .frame(minWidth: 900, minHeight: 440)
                 .environment(\.locale, Fmt.locale)
         }
-        .defaultSize(width: 1040, height: 660)
+        .defaultSize(width: 1200, height: 660)
         .commands {
             CommandGroup(after: .toolbar) {
                 Button("Refresh Prices") { Task { await quotes.refresh(store) } }
