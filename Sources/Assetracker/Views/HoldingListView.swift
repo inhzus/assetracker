@@ -13,6 +13,7 @@ struct HoldingRow: Identifiable {
     var priceKey: Double { pnl.price ?? -.infinity }
     var valueKey: Double { pnl.marketValue ?? -.infinity }
     var pnlKey: Double { pnl.pnl ?? -.infinity }
+    var dayKey: Double { pnl.dayChange ?? -.infinity }
     var investedKey: Double { pnl.invested }
     var unitsKey: Double { pnl.shares }
     var avgCostKey: Double { pnl.avgCost }
@@ -28,6 +29,8 @@ struct HoldingRow: Identifiable {
 struct HoldingListView: View {
     @EnvironmentObject private var ui: UIState
     let rows: [HoldingRow]
+    /// Portfolio market value, for the Weight column.
+    let totalValue: Double
     let onAddLot: (Holding.ID) -> Void
     let onCopyCode: (Holding.ID) -> Void
     let onDelete: (Holding.ID) -> Void
@@ -47,11 +50,21 @@ struct HoldingListView: View {
 
             TableColumn("Price", value: \.priceKey) { r in
                 StackedNum(top: Fmt.num(r.pnl.price, digits: r.priceDigits),
-                           bottom: Fmt.percent(r.quote?.changePercent),
-                           bottomColor: Fmt.tint(r.quote?.changePercent) ?? .secondary)
+                           bottom: Fmt.num(r.pnl.avgCost, digits: r.priceDigits))
+                    .help("Price / your average cost")
             }
             .width(min: 64, ideal: 90)
             .customizationID("price")
+            .alignment(.numeric)
+
+            TableColumn("Today", value: \.dayKey) { r in
+                StackedNum(top: Fmt.signed(r.pnl.dayChange), topColor: Fmt.color(r.pnl.dayChange),
+                           bottom: Fmt.percent(r.quote?.changePercent),
+                           bottomColor: Fmt.tint(r.quote?.changePercent) ?? .secondary)
+                    .help("Today's change in value")
+            }
+            .width(min: 72, ideal: 100)
+            .customizationID("today")
             .alignment(.numeric)
 
             TableColumn("Value", value: \.valueKey) { r in
@@ -71,6 +84,16 @@ struct HoldingListView: View {
             .customizationID("pnl")
             .alignment(.numeric)
 
+            TableColumn("Weight", value: \.valueKey) { r in
+                StackedNum(top: totalValue > 0 && r.pnl.marketValue != nil
+                           ? Fmt.share(r.pnl.marketValue! / totalValue) : "—")
+                    .help("Share of portfolio market value")
+            }
+            .width(min: 56, ideal: 70)
+            .customizationID("weight")
+            .alignment(.numeric)
+            .defaultVisibility(.hidden)
+
             TableColumn("Invested", value: \.investedKey) { r in StackedNum(top: Fmt.num(r.pnl.invested)) }
                 .width(min: 80, ideal: 100)
                 .customizationID("invested")
@@ -89,7 +112,7 @@ struct HoldingListView: View {
             .alignment(.numeric)
                 .defaultVisibility(.hidden)
         }
-        .tableStyle(.inset(alternatesRowBackgrounds: true))
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: Holding.ID.self) { ids in
             if let id = ids.first, ids.count == 1 {
                 Button("Add Buy…", systemImage: "plus") { onAddLot(id) }

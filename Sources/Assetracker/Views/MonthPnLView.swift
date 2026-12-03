@@ -12,6 +12,16 @@ struct MonthPnLView: View {
     private final class LocalState: ObservableObject {
         @Published var dismissedError: String?
         @Published var selectedDay: String?
+        /// First day of the month shown; nil = the current month.
+        @Published var month: String?
+    }
+
+    private func shift(_ months: Int, from start: String) {
+        guard let d = DayKey.date(start),
+              let m = DayKey.calendar.date(byAdding: .month, value: months, to: d) else { return }
+        let key = DayKey.monthStart(DayKey.key(m))
+        local.month = key == DayKey.monthStart(DayKey.key(.now)) ? nil : key
+        local.selectedDay = nil
     }
 
     private func name(_ h: Holding) -> String {
@@ -20,21 +30,38 @@ struct MonthPnLView: View {
 
     var body: some View {
         let today = DayKey.key(.now)
-        let start = DayKey.monthStart(today)
-        let end = DayKey.monthEnd(today)
+        let current = DayKey.monthStart(today)
+        let start = local.month.flatMap { $0 < current ? $0 : nil } ?? current
+        let end = DayKey.monthEnd(start)
+        let isCurrent = start == current
         let byHolding = DailyPnL.byHolding(holdings: store.holdings, bars: history.bars, quotes: quotes.quotes,
-                                           from: start, to: today)
+                                           from: start, to: min(today, end))
         let scoped = ui.calendarScope.flatMap { id in store.holdings.first { $0.id == id } }
         let summary = scoped.map { byHolding[$0.id] ?? DailyPnL.Summary() } ?? DailyPnL.combine(byHolding.values)
         let daily = summary.days
         let maxAbs = daily.values.map { abs($0.pnl) }.max() ?? 0
-        let selected = local.selectedDay.flatMap { $0 <= today ? $0 : nil }
+        let selected = local.selectedDay.flatMap { $0 <= today && $0 >= start && $0 <= end ? $0 : nil }
             ?? (daily[today] != nil ? today : daily.keys.max())
         let symbols = Array(Set(store.holdings.map(\.symbol))).sorted()
 
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 12) {
+                    HStack(spacing: 2) {
+                        Button { shift(-1, from: start) } label: { Image(systemName: "chevron.left") }
+                            .keyboardShortcut(.leftArrow, modifiers: .command)
+                            .help("Previous month (⌘←)")
+                            .accessibilityLabel("Previous month")
+                            .accessibilityIdentifier("prevMonth")
+                        Button { shift(1, from: start) } label: { Image(systemName: "chevron.right") }
+                            .keyboardShortcut(.rightArrow, modifiers: .command)
+                            .disabled(isCurrent)
+                            .help("Next month (⌘→)")
+                            .accessibilityLabel("Next month")
+                            .accessibilityIdentifier("nextMonth")
+                    }
+                    .buttonStyle(.borderless)
+                    .imageScale(.large)
                     Text(Self.monthTitle(start)).font(.title2.weight(.semibold))
                     Picker("Show", selection: $ui.calendarScope) {
                         Text("Portfolio").tag(Holding.ID?.none)
@@ -48,6 +75,10 @@ struct MonthPnLView: View {
                     .fixedSize()
                     .help("Show the whole portfolio or a single holding")
                     .accessibilityIdentifier("calendarScope")
+                    if !isCurrent {
+                        Button("This Month") { local.month = nil; local.selectedDay = nil }
+                            .accessibilityIdentifier("thisMonth")
+                    }
                     if history.isLoading { ProgressView().controlSize(.small) }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
@@ -99,7 +130,7 @@ struct MonthPnLView: View {
             }
             .padding(16)
         }
-        .task(id: symbols) { await history.ensure(symbols, from: start) }
+        .task(id: "\(start)|\(symbols)") { await history.ensure(symbols, from: start) }
     }
 
     private static func monthTitle(_ key: String) -> String {
@@ -179,7 +210,7 @@ private struct DayCell: View {
 
     private var background: AnyShapeStyle {
         guard let entry, let tint = Fmt.tint(entry.pnl), maxAbs > 0 else {
-            return isFuture ? AnyShapeStyle(.clear) : AnyShapeStyle(.quinary)
+            return isFuture || (isWeekend && entry == nil) ? AnyShapeStyle(.clear) : AnyShapeStyle(.quinary)
         }
         return AnyShapeStyle(tint.opacity(0.08 + 0.30 * min(1, abs(entry.pnl) / maxAbs)))
     }

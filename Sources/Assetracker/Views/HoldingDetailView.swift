@@ -18,7 +18,7 @@ struct HoldingDetailView: View {
             header
             Form {
                 Section("Price") {
-                    PriceChartView(holding: holding, quote: row.quote)
+                    PriceChartView(holding: holding, quote: row.quote, avgCost: p.shares > 0 ? p.avgCost : nil)
                 }
 
                 Section("Position") {
@@ -26,13 +26,6 @@ struct HoldingDetailView: View {
                     LabeledContent("Avg cost", value: Fmt.num(p.avgCost, digits: 4))
                     LabeledContent("Invested", value: Fmt.money(p.invested))
                     LabeledContent("Market value", value: Fmt.money(p.marketValue))
-                    LabeledContent("P&L") {
-                        Text("\(Fmt.signed(p.pnl))  \(Fmt.percent(p.pnlPercent))")
-                            .foregroundStyle(Fmt.color(p.pnl)).fontWeight(.semibold)
-                    }
-                    LabeledContent("Today") {
-                        Text(Fmt.signed(p.dayChange)).foregroundStyle(Fmt.color(p.dayChange))
-                    }
                 }
                 .monospacedDigit()
 
@@ -59,6 +52,7 @@ struct HoldingDetailView: View {
             }
             .padding(10)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var header: some View {
@@ -72,6 +66,12 @@ struct HoldingDetailView: View {
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(.quaternary, in: Capsule())
                         Text(holding.market.displayName).font(.caption).foregroundStyle(.secondary)
+                        if let q = row.quote {
+                            Text(holding.market == .fund ? "· NAV \(q.displayTime)" : "· \(q.displayTime)")
+                                .font(.caption).foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .help(holding.market == .fund ? "NAV date" : "Quote time")
+                        }
                     }
                 }
                 Spacer()
@@ -94,13 +94,43 @@ struct HoldingDetailView: View {
                 ChangePill(value: row.quote?.changePercent)
                 Spacer()
             }
-            if let q = row.quote {
-                Text("\(holding.market == .fund ? "NAV as of" : "As of") \(q.displayTime)")
-                    .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                HeaderStat(title: "P&L", value: Fmt.signed(row.pnl.pnl),
+                           detail: Fmt.percent(row.pnl.pnlPercent), color: Fmt.color(row.pnl.pnl))
+                Divider().padding(.vertical, 4)
+                HeaderStat(title: "Today", value: Fmt.signed(row.pnl.dayChange),
+                           detail: Fmt.percent(row.quote?.changePercent), color: Fmt.color(row.pnl.dayChange))
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 8)
+            .background(.quinary, in: .rect(cornerRadius: 10))
+            .padding(.top, 4)
         }
         .padding([.horizontal, .top], 16)
         .padding(.bottom, 4)
+    }
+}
+
+private struct HeaderStat: View {
+    let title: String
+    let value: String
+    let detail: String
+    let color: Color
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(value).font(.headline)
+                Text(detail).font(.caption)
+            }
+            .foregroundStyle(color)
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -141,9 +141,10 @@ struct ContentView: View {
             let rows = all
                 .filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || $0.holding.symbol.localizedCaseInsensitiveContains(q) }
                 .sorted(using: ui.sortOrder)
+            let total = PnL.total(all.map(\.pnl))
             VStack(spacing: 0) {
                 VStack(spacing: 10) {
-                    PortfolioHeader(total: PnL.total(all.map(\.pnl)))
+                    PortfolioHeader(total: total)
                     if let err = quotes.lastError, err != ui.dismissedError {
                         ErrorBanner(message: err) { ui.dismissedError = err }
                     }
@@ -156,21 +157,25 @@ struct ContentView: View {
                     // toolbar never re-lays out when switching tabs.
                     HSplitView {
                         HoldingListView(rows: rows,
+                                        totalValue: total.marketValue,
                                         onAddLot: { ui.addLotFor = HoldingRef(id: $0) },
                                         onCopyCode: copyCode,
                                         onDelete: { ui.pendingDelete = $0 })
                             .overlay {
                                 if rows.isEmpty { ContentUnavailableView.search(text: q) }
                             }
-                            .frame(minWidth: 380)
+                            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                            .layoutPriority(1)
                         if ui.showInspector {
                             inspector(all)
-                                .frame(minWidth: 280, idealWidth: 320, maxWidth: 420)
+                                .frame(minWidth: 300, idealWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
+                    // Without this the split shrinks to its ideal height and gets centred in the window.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .calendar:
-                    Divider()
                     MonthPnLView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(minWidth: 380)

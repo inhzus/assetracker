@@ -7,6 +7,8 @@ struct PriceChartView: View {
     @Environment(HistoryBook.self) private var history
     let holding: Holding
     let quote: Quote?
+    /// Average cost per unit, drawn as a dashed reference line.
+    var avgCost: Double? = nil
 
     // `@State` is a macro the Command Line Tools can't load; use an ObservableObject like MonthPnLView.
     @StateObject private var local = LocalState()
@@ -62,7 +64,7 @@ struct PriceChartView: View {
                 chart(points)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 160)
+        .frame(maxWidth: .infinity, minHeight: 180)
         .task(id: "\(holding.symbol)|\(startKey ?? "")") {
             local.loaded = false
             if let startKey {
@@ -89,6 +91,15 @@ struct PriceChartView: View {
                     .symbolSize(60)
                     .foregroundStyle(Fmt.color(1))
             }
+            if let avgCost {
+                RuleMark(y: .value("Cost", avgCost))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .foregroundStyle(.secondary)
+                    .annotation(position: .top, alignment: .leading, spacing: 2) {
+                        Text("Cost \(Fmt.num(avgCost, digits: holding.market == .fund ? 4 : 2))")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+            }
             if let selected {
                 RuleMark(x: .value("Date", selected.date, unit: .day))
                     .foregroundStyle(.secondary.opacity(0.5))
@@ -99,9 +110,37 @@ struct PriceChartView: View {
                     }
             }
         }
-        .chartYScale(domain: .automatic(includesZero: false))
+        .chartYScale(domain: yDomain(points, buys))
+        .chartXScale(domain: xDomain(points, buys))
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: axisDateFormat, collisionResolution: .greedy)
+            }
+        }
         .chartXSelection(value: $local.selectedDate)
         .accessibilityIdentifier("priceChart")
+    }
+
+    private var axisDateFormat: Date.FormatStyle {
+        var style = Date.FormatStyle.dateTime.month(.defaultDigits).day()
+        style.timeZone = DayKey.calendar.timeZone
+        return style
+    }
+
+    /// Tight range around prices, buy costs and the cost line, with a little headroom.
+    private func yDomain(_ points: [Point], _ buys: [Buy]) -> ClosedRange<Double> {
+        let ys = points.map(\.price) + buys.map(\.cost) + (avgCost.map { [$0] } ?? [])
+        let lo = ys.min() ?? 0, hi = ys.max() ?? 1
+        let pad = max((hi - lo) * 0.08, hi * 0.005)
+        return (lo - pad)...(hi + pad)
+    }
+
+    /// Covers the line and every buy, padded a day each side so edge markers aren't clipped.
+    private func xDomain(_ points: [Point], _ buys: [Buy]) -> ClosedRange<Date> {
+        let dates = points.map(\.date) + buys.map(\.date)
+        let lo = dates.min() ?? .now, hi = dates.max() ?? .now
+        return lo.addingTimeInterval(-86_400)...hi.addingTimeInterval(86_400)
     }
 
     private func tooltip(_ p: Point, buys: [Buy]) -> some View {

@@ -42,7 +42,7 @@ struct LotFields: View {
             Text(form.costValue.flatMap { c in form.amountValue.map { Fmt.num($0 / c) } } ?? "—")
                 .monospacedDigit()
         }
-        DatePicker("Buy date", selection: $form.date, displayedComponents: .date)
+        DatePicker("Buy date", selection: $form.date, in: ...Date.now, displayedComponents: .date)
     }
 }
 
@@ -83,6 +83,14 @@ final class AddHoldingForm: ObservableObject {
     /// nil = auto-infer from code.
     @Published var exchange: Market? = nil
     let lot = LotForm()
+    /// Result of looking up the code: nil = not looked up yet / in progress.
+    @Published var lookup: Lookup?
+
+    enum Lookup: Equatable {
+        case found(Quote)
+        case notFound
+        case failed
+    }
 
     var trimmedCode: String { code.trimmingCharacters(in: .whitespaces) }
     var codeValid: Bool { trimmedCode.count == 6 && trimmedCode.allSatisfy(\.isASCII) && trimmedCode.allSatisfy(\.isNumber) }
@@ -112,6 +120,8 @@ struct AddHoldingSheet: View {
                     .accessibilityIdentifier("codeField")
                 if !form.trimmedCode.isEmpty && !form.codeValid {
                     Text("Code must be 6 digits").font(.caption).foregroundStyle(.red)
+                } else if form.codeValid {
+                    lookupRow
                 }
                 if form.kind == .stock {
                     Picker("Exchange", selection: $form.exchange) {
@@ -124,6 +134,46 @@ struct AddHoldingSheet: View {
         }
         // LotForm is nested; forward its changes so validation re-evaluates.
         .onReceive(form.lot.objectWillChange) { form.objectWillChange.send() }
+        .task(id: form.codeValid ? form.market.rawValue + form.trimmedCode : "") {
+            form.lookup = nil
+            guard form.codeValid else { return }
+            let symbol = form.market.rawValue + form.trimmedCode
+            try? await Task.sleep(for: .milliseconds(300))  // debounce typing
+            guard !Task.isCancelled else { return }
+            do {
+                let quotes = try await GtimgQuoteAPI.fetch([symbol])
+                guard !Task.isCancelled else { return }
+                form.lookup = quotes[symbol].map { .found($0) } ?? .notFound
+            } catch {
+                if !Task.isCancelled { form.lookup = .failed }
+            }
+        }
+    }
+
+    @ViewBuilder private var lookupRow: some View {
+        HStack(spacing: 6) {
+            switch form.lookup {
+            case nil:
+                ProgressView().controlSize(.mini)
+                Text("Looking up…").foregroundStyle(.secondary)
+            case .found(let q):
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(q.name).fontWeight(.medium)
+                Spacer()
+                Text(Fmt.num(q.price, digits: form.market == .fund ? 4 : 2)).monospacedDigit()
+                    .foregroundStyle(.secondary)
+            case .notFound:
+                Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
+                Text(form.kind == .fund ? "No fund with this code" : "Not found on this exchange")
+                    .foregroundStyle(.secondary)
+            case .failed:
+                Image(systemName: "wifi.exclamationmark").foregroundStyle(.secondary)
+                Text("Couldn't look up the code").foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("codeLookup")
     }
 }
 

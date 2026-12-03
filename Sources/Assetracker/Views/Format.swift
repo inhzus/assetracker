@@ -13,6 +13,10 @@ enum Fmt {
         guard let v else { return "—" }
         return v.formatted(.percent.precision(.fractionLength(2)).sign(strategy: .always(includingZero: false)))
     }
+    /// Unsigned percentage, e.g. a portfolio weight.
+    static func share(_ v: Double) -> String {
+        v.formatted(.percent.precision(.fractionLength(1)))
+    }
     static func money(_ v: Double?) -> String {
         guard let v else { return "—" }
         return "¥" + num(v)

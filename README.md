@@ -21,8 +21,10 @@ the whole portfolio. Your data stays on your Mac in a single JSON file: there's 
   - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
   - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
 - **Profit and loss** for each holding (market value, P&L, P&L %, day change) and portfolio totals in a header.
-- **Sortable holdings table** with optional Invested / Units / Avg Cost columns.
-- **Inspector** that lists every buy behind the selected holding.
+- **Sortable holdings table** with a per-holding Today column, plus optional Weight / Invested / Units / Avg Cost columns.
+- **Details panel** with the holding's P&L, a price chart (buy points and your cost line) and every buy behind it.
+- **Daily P&L calendar** for the portfolio or one holding; browse earlier months with ⌘← / ⌘→.
+- **Code lookup** when adding a holding, so you can check the name before saving.
 
 ## Requirements
 
@@ -50,6 +52,7 @@ To install it, drag `build/Assetracker.app` into `/Applications`.
 | Refresh prices | ⌘R. Prices also refresh on launch and whenever holdings change |
 | Show / hide the inspector | ⌥⌘I, or select a holding |
 | Edit a buy | Double-click it in the inspector, or right-click → **Edit…** |
+| Previous / next month (Calendar) | ⌘← / ⌘→ |
 | Sort | Click a column header |
 | Show more columns | Right-click the table header |
 
