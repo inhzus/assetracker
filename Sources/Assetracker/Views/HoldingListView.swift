@@ -61,7 +61,7 @@ struct HoldingListView: View {
             TableColumn("Day P&L", value: \.dayKey) { r in
                 StackedNum(top: Fmt.signed(r.pnl.dayChange), topColor: Fmt.color(r.pnl.dayChange),
                            bottom: Fmt.percent(r.quote?.changePercent),
-                           bottomColor: Fmt.tint(r.quote?.changePercent) ?? .secondary)
+                           bottomColor: Fmt.tint(r.quote?.changePercent) ?? .secondary, sensitiveTop: true)
                     .help("Today's change in value")
             }
             .width(min: 70, ideal: 76)
@@ -69,7 +69,8 @@ struct HoldingListView: View {
             .alignment(.numeric)
 
             TableColumn(Text("Value\nCost Basis").font(.caption), value: \.valueKey) { r in
-                StackedNum(top: Fmt.num(r.pnl.marketValue), bottom: Fmt.num(r.pnl.costBasis))
+                StackedNum(top: Fmt.num(r.pnl.marketValue), bottom: Fmt.num(r.pnl.costBasis),
+                           sensitiveTop: true, sensitiveBottom: true)
                     .help("Market value / cost basis")
             }
             .width(min: 80, ideal: 88)
@@ -79,7 +80,7 @@ struct HoldingListView: View {
             TableColumn("P&L", value: \.pnlKey) { r in
                 StackedNum(top: Fmt.signed(r.pnl.pnl), topColor: Fmt.color(r.pnl.pnl), bold: true,
                            bottom: Fmt.percent(r.pnl.pnlPercent),
-                           bottomColor: Fmt.tint(r.pnl.pnl) ?? .secondary)
+                           bottomColor: Fmt.tint(r.pnl.pnl) ?? .secondary, sensitiveTop: true)
             }
             .width(min: 80, ideal: 88)
             .customizationID("pnl")
@@ -93,13 +94,13 @@ struct HoldingListView: View {
             .customizationID("weight")
             .alignment(.numeric)
 
-            TableColumn("Cost Basis", value: \.costBasisKey) { r in StackedNum(top: Fmt.num(r.pnl.costBasis)) }
+            TableColumn("Cost Basis", value: \.costBasisKey) { r in StackedNum(top: Fmt.num(r.pnl.costBasis), sensitiveTop: true) }
                 .width(min: 80, ideal: 100)
                 .customizationID("invested")
                 .alignment(.numeric)
                 .defaultVisibility(.hidden)
 
-            TableColumn("Quantity", value: \.quantityKey) { r in StackedNum(top: Fmt.num(r.pnl.quantity)) }
+            TableColumn("Quantity", value: \.quantityKey) { r in StackedNum(top: Fmt.num(r.pnl.quantity), sensitiveTop: true) }
                 .width(min: 64, ideal: 90)
                 .customizationID("units")
                 .alignment(.numeric)

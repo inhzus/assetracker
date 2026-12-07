@@ -637,6 +637,7 @@ private struct DayCell: View {
                 Group {
                     Text(Fmt.signed(entry.pnl, digits: abs(entry.pnl) >= 10_000 ? 0 : 2))
                         .font(.callout.weight(.semibold))
+                        .sensitive()
                     Text(Fmt.percent(entry.percent))
                         .font(.caption)
                 }
@@ -660,9 +661,12 @@ private struct DayCell: View {
         .accessibilityIdentifier("day-\(key)")
     }
 
+    /// Keeps the amount out of the accessibility label while amounts are hidden.
+    @AppStorage(SettingsKey.hideAmounts) private var hide = false
+
     private var label: String {
         guard let entry else { return isFuture ? key : "\(key): no trading" }
-        return "\(key): \(Fmt.signed(entry.pnl)) \(Fmt.percent(entry.percent))"
+        return "\(key): \(hide ? "hidden" : Fmt.signed(entry.pnl)) \(Fmt.percent(entry.percent))"
     }
 }
 
@@ -691,6 +695,7 @@ private struct PeriodCell: View {
                 Group {
                     Text(Fmt.signed(entry.pnl, digits: abs(entry.pnl) >= 100_000 ? 0 : 2))
                         .font(.title2.weight(.semibold))
+                        .sensitive()
                     Text(Fmt.percent(entry.percent))
                         .font(.callout)
                 }
@@ -713,9 +718,12 @@ private struct PeriodCell: View {
         .accessibilityIdentifier("\(unit)-\(unit == "year" ? String(key.prefix(4)) : String(key.prefix(7)))")
     }
 
+    /// Keeps the amount out of the accessibility label while amounts are hidden.
+    @AppStorage(SettingsKey.hideAmounts) private var hide = false
+
     private var label: String {
         guard let entry else { return isFuture ? title : "\(title): no trading" }
-        return "\(title): \(Fmt.signed(entry.pnl)) \(Fmt.percent(entry.percent))"
+        return "\(title): \(hide ? "hidden" : Fmt.signed(entry.pnl)) \(Fmt.percent(entry.percent))"
     }
 }
 
@@ -736,6 +744,7 @@ private struct PeriodStats: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(Fmt.signed(summary.days.isEmpty ? nil : summary.month.pnl))
                         .font(.title2.weight(.semibold))
+                        .sensitive()
                     Text(Fmt.percent(summary.days.isEmpty ? nil : summary.month.percent))
                         .font(.callout)
                 }
@@ -778,7 +787,7 @@ private struct PeriodStats: View {
             Text(title).foregroundStyle(.secondary)
             Spacer()
             Text(Fmt.bucket(cell.key, zoom.granularity)).foregroundStyle(.tertiary)
-            Text(Fmt.signed(cell.value.pnl)).foregroundStyle(Fmt.color(cell.value.pnl))
+            Text(Fmt.signed(cell.value.pnl)).foregroundStyle(Fmt.color(cell.value.pnl)).sensitive()
         }
     }
 }
@@ -880,7 +889,7 @@ private struct Amounts: View {
     let bold: Bool
     var body: some View {
         VStack(alignment: .trailing, spacing: 1) {
-            Text(Fmt.signed(entry?.pnl)).fontWeight(bold ? .semibold : .regular)
+            Text(Fmt.signed(entry?.pnl)).fontWeight(bold ? .semibold : .regular).sensitive()
             if entry != nil { Text(Fmt.percent(entry?.percent)).font(.caption) }
         }
         .foregroundStyle(Fmt.color(entry?.pnl))

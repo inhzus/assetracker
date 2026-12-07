@@ -131,6 +131,7 @@ struct ContentView: View {
     @AppStorage(SettingsKey.refreshTradingHoursOnly) private var tradingHoursOnly = true
     /// Read only so the content re-renders when the gain/loss colors change (`Fmt.tint` reads the default).
     @AppStorage(SettingsKey.upColor) private var upColor = UpColor.default
+    @AppStorage(SettingsKey.hideAmounts) private var hideAmounts = false
 
     /// Keeps the list at least 360pt and the details panel at least 460pt (the list gives way first).
     private func clampedDetailsWidth(_ width: Double, total: Double) -> Double {
@@ -368,6 +369,15 @@ struct ContentView: View {
             .disabled(quotes.isLoading || store.holdings.isEmpty)
             .help(refreshHelp)
             .accessibilityIdentifier("refresh")
+        }
+        // No spacer before or after, so it shares the refresh / add capsule.
+        ToolbarItem {
+            Button { hideAmounts.toggle() } label: {
+                Label(hideAmounts ? "Show Amounts" : "Hide Amounts",
+                      systemImage: hideAmounts ? "eye.slash" : "eye")
+            }
+            .help(hideAmounts ? "Show amounts (⇧⌘H)" : "Hide amounts and quantities (⇧⌘H)")
+            .accessibilityIdentifier("hideAmounts")
         }
         ToolbarItem {
             // ⌘N lives on File ▸ New Holding… (AppCommands).

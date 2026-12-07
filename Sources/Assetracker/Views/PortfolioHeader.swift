@@ -46,6 +46,7 @@ struct PortfolioHeader: View {
     var sessionDay: String? = nil
     var staleNAVs: StaleNAVs? = nil
     var previousDay: PreviousDay? = nil
+    @AppStorage(SettingsKey.hideAmounts) private var hide = false
 
     private var dayTitle: String { sessionDay.map { "Day P&L · \(Fmt.dayTitle($0))" } ?? "Day P&L" }
     /// The previous day's figure, only while today's is incomplete.
@@ -55,7 +56,9 @@ struct PortfolioHeader: View {
     }
     private var dayCaption: Text? {
         if let prev = shownPrevious {
-            let amount = Text("\(Fmt.signed(prev.entry.pnl))  \(Fmt.percent(prev.entry.percent))")
+            // Blur can't apply to part of a Text, so while hidden the amount is left out and only the % shows.
+            let pnl = hide ? "" : "\(Fmt.signed(prev.entry.pnl))  "
+            let amount = Text("\(pnl)\(Fmt.percent(prev.entry.percent))")
                 .foregroundStyle(Fmt.color(prev.entry.pnl))
             return Text("\(Fmt.dayTitle(prev.day))  \(amount)")
         }
@@ -67,7 +70,7 @@ struct PortfolioHeader: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 16) {
                 Metric(title: "Market Value", value: Fmt.money(total.marketValue),
-                       caption: Text("Cost basis \(Fmt.money(total.costBasis))"))
+                       caption: Text("Cost basis"), captionAmount: Fmt.money(total.costBasis))
                 Divider()
                 Metric(title: "Total P&L", value: Fmt.signed(total.pnl), valueColor: Fmt.color(total.pnl),
                        detail: Fmt.percent(total.pnlPercent))
@@ -111,6 +114,8 @@ private struct Metric: View {
     var valueColor: Color = .primary
     var detail: String? = nil
     var caption: Text? = nil
+    /// An amount after the caption, blurred while amounts are hidden (the value always is).
+    var captionAmount: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -120,13 +125,17 @@ private struct Metric: View {
             }
             .font(.caption.weight(.medium)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(value).font(.title2.weight(.semibold))
+                Text(value).font(.title2.weight(.semibold)).sensitive()
                 if let detail { Text(detail).font(.callout.weight(.medium)) }
             }
             .foregroundStyle(valueColor)
             // Always reserve the caption line so the three columns keep the same height.
-            (caption ?? Text(" ")).font(.caption).foregroundStyle(.secondary)
-                .accessibilityHidden(caption == nil)
+            HStack(spacing: 4) {
+                caption ?? Text(" ")
+                if let captionAmount { Text(captionAmount).sensitive() }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .accessibilityHidden(caption == nil)
         }
         .monospacedDigit()
         .lineLimit(1)
@@ -146,6 +155,7 @@ private struct CompactRow: View {
         GridRow {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             Text(value).font(.headline).foregroundStyle(color)
+                .sensitive()
                 .gridColumnAlignment(.trailing)
             Text(detail ?? "").font(.callout).foregroundStyle(color)
                 .gridColumnAlignment(.trailing)

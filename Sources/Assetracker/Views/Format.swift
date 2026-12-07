@@ -119,6 +119,26 @@ enum Fmt {
     static func color(_ v: Double?) -> Color { tint(v) ?? .primary }
 }
 
+/// Blurs money amounts and quantities while "Hide Amounts" is on (⌘⇧H). The text keeps its size, so layouts
+/// don't shift, and its accessibility label becomes "Hidden" so the value isn't exposed there either.
+private struct Sensitive: ViewModifier {
+    var enabled = true
+    @AppStorage(SettingsKey.hideAmounts) private var hide = false
+
+    func body(content: Content) -> some View {
+        if enabled && hide {
+            content.blur(radius: 6).accessibilityLabel("Hidden")
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Blurs this view while amounts are hidden. `enabled: false` leaves it untouched.
+    func sensitive(_ enabled: Bool = true) -> some View { modifier(Sensitive(enabled: enabled)) }
+}
+
 /// A right-aligned number with an optional secondary line beneath it (table cells).
 struct StackedNum: View {
     let top: String
@@ -126,6 +146,9 @@ struct StackedNum: View {
     var bold = false
     var bottom: String? = nil
     var bottomColor: Color = .secondary
+    /// Blur the top / bottom line while amounts are hidden.
+    var sensitiveTop = false
+    var sensitiveBottom = false
     /// Increased on selected table rows, where red/green would clash with the accent highlight.
     @Environment(\.backgroundProminence) private var prominence
 
@@ -134,9 +157,11 @@ struct StackedNum: View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(top).fontWeight(bold ? .semibold : .regular)
                 .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(topColor))
+                .sensitive(sensitiveTop)
             if let bottom {
                 Text(bottom).font(.caption)
                     .foregroundStyle(plain ? AnyShapeStyle(.secondary) : AnyShapeStyle(bottomColor))
+                    .sensitive(sensitiveBottom)
             }
         }
         .lineLimit(1)

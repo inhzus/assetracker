@@ -59,12 +59,16 @@ A-share trading hours (change this in Settings).
   average cost line, and every purchase behind it.
 - **P&L calendar**: for the portfolio or one holding, as days of a month, months of a year, or one cell per year
   since the first purchase. Double-click a month or year to open it; browse earlier months or years with ⌘← / ⌘→.
+- **Hide amounts** (⇧⌘H, or the eye button next to refresh): blurs money amounts and quantities everywhere,
+  e.g. while sharing your screen. Percentages, prices, weights and gain/loss colors stay visible. The choice is
+  remembered between launches.
 
 ## Keyboard shortcuts and actions
 
 | Action | How |
 | --- | --- |
 | Add a holding | ⌘N, or the **+** toolbar button |
+| Hide / show amounts | ⇧⌘H, or the eye toolbar button |
 | Refresh prices | ⌘R. Prices also refresh on launch, whenever holdings change, and on the auto-refresh schedule |
 | Settings | ⌘, |
 | Show / hide the details panel | ⌥⌘I, or select a holding |
@@ -84,6 +88,7 @@ Open **Assetracker ▸ Settings…** (⌘,).
   - **Only during trading hours** (on by default): auto refresh only Monday to Friday, 9:15–11:30 and
     13:00–15:05 Beijing time. Exchange holidays aren't skipped. ⌘R works at any time.
   - **Gain / loss colors**: red up, green down (the Chinese convention, default), or green up, red down.
+  - **Hide amounts**: the same switch as ⇧⌘H.
 - **Data**: where your portfolio file and the market data cache are, with **Show in Finder** for each.
 
 ## Your data

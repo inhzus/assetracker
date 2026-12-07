@@ -108,14 +108,14 @@ struct HoldingDetailView: View {
     private var stats: some View {
         let p = row.pnl
         let pnl = Stat(title: "P&L", value: Fmt.signed(p.pnl), detail: Fmt.percent(p.pnlPercent),
-                       color: Fmt.color(p.pnl), prominent: true)
+                       color: Fmt.color(p.pnl), prominent: true, sensitive: true)
             .accessibilityIdentifier("holdingPnL")
         let today = Stat(title: "Day P&L", value: Fmt.signed(p.dayChange), detail: Fmt.percent(row.quote?.changePercent),
-                         color: Fmt.color(p.dayChange), prominent: true)
-        let value = Stat(title: "Market value", value: Fmt.money(p.marketValue), prominent: true)
-        let costBasis = Stat(title: "Cost basis", value: Fmt.money(p.costBasis))
+                         color: Fmt.color(p.dayChange), prominent: true, sensitive: true)
+        let value = Stat(title: "Market value", value: Fmt.money(p.marketValue), prominent: true, sensitive: true)
+        let costBasis = Stat(title: "Cost basis", value: Fmt.money(p.costBasis), sensitive: true)
         let weight = Stat(title: "Weight", value: totalValue > 0 ? p.marketValue.map { Fmt.share($0 / totalValue) } ?? "—" : "—")
-        let quantity = Stat(title: holding.market.quantityTitle, value: Fmt.num(p.quantity))
+        let quantity = Stat(title: holding.market.quantityTitle, value: Fmt.num(p.quantity), sensitive: true)
         let avg = Stat(title: "Avg cost", value: Fmt.num(p.avgCost, digits: row.priceDigits))
         return ViewThatFits(in: .horizontal) {
             // Wide: prominent numbers on the left, the secondary ones as a 2×2 grid on the right.
@@ -266,12 +266,15 @@ private struct Stat: View {
     var detail: String? = nil
     var color: Color = .primary
     var prominent = false
+    /// Blur the value (not the detail) while amounts are hidden.
+    var sensitive = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(value).font(prominent ? .title3.weight(.semibold) : .callout)
+                    .sensitive(sensitive)
                 if let detail { Text(detail).font(.caption) }
             }
             .foregroundStyle(color)
@@ -303,7 +306,7 @@ private struct LotRow: View {
             DateBadge(date: DayKey.date(lot.day) ?? .now)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Text(Fmt.money(lot.cost)).font(.body.weight(.semibold))
+                    Text(Fmt.money(lot.cost)).font(.body.weight(.semibold)).sensitive()
                     if lot.planID != nil {
                         Image(systemName: "repeat")
                             .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
@@ -311,8 +314,11 @@ private struct LotRow: View {
                             .accessibilityLabel("DCA")
                     }
                 }
-                Text("\(Fmt.num(lot.quantity)) \(isFund ? "units" : "shares") @ \(Fmt.num(lot.price, digits: digits))")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(Fmt.num(lot.quantity)).sensitive()
+                    Text("\(isFund ? "units" : "shares") @ \(Fmt.num(lot.price, digits: digits))")
+                }
+                .font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             ViewThatFits(in: .horizontal) {
@@ -342,7 +348,7 @@ private struct LotRow: View {
         return VStack(alignment: .trailing, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("Now").font(.caption).foregroundStyle(.secondary)
-                Text(Fmt.money(price.map { lot.quantity * $0 })).font(.callout)
+                Text(Fmt.money(price.map { lot.quantity * $0 })).font(.callout).sensitive()
             }
             HStack(spacing: 3) {
                 if let move, abs(move) > 1e-9 {
@@ -392,7 +398,7 @@ private struct PnLPill: View {
     var body: some View {
         let tint = Fmt.tint(pnl)
         VStack(alignment: .trailing, spacing: 1) {
-            Text(Fmt.signed(pnl)).font(.callout.weight(.semibold))
+            Text(Fmt.signed(pnl)).font(.callout.weight(.semibold)).sensitive()
             Text(Fmt.percent(percent)).font(.caption.weight(.medium))
         }
         .foregroundStyle(tint ?? .secondary)
@@ -417,7 +423,11 @@ private struct DCARow: View {
                 .foregroundStyle(plan.isPaused || plan.isFinished ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 3) {
-                Text(plan.summary(isFund: isFund)).font(.body.weight(.semibold))
+                HStack(spacing: 4) {
+                    Text("\(plan.frequencyText) ·")
+                    Text(plan.sizeText(isFund: isFund)).sensitive()
+                }
+                .font(.body.weight(.semibold))
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

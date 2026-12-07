@@ -8,6 +8,8 @@ public enum SettingsKey {
     public static let refreshTradingHoursOnly = "refreshTradingHoursOnly"
     /// `UpColor.rawValue`.
     public static let upColor = "upColor"
+    /// Bool: blur money amounts and quantities (privacy mode). Off by default.
+    public static let hideAmounts = "hideAmounts"
 }
 
 /// How often prices refresh on their own while the app is open.

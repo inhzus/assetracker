@@ -24,6 +24,7 @@ private struct GeneralSettings: View {
     @AppStorage(SettingsKey.autoRefreshMinutes) private var autoRefresh = RefreshInterval.default
     @AppStorage(SettingsKey.refreshTradingHoursOnly) private var tradingHoursOnly = true
     @AppStorage(SettingsKey.upColor) private var upColor = UpColor.default
+    @AppStorage(SettingsKey.hideAmounts) private var hideAmounts = false
 
     var body: some View {
         Form {
@@ -56,6 +57,17 @@ private struct GeneralSettings: View {
                 }
                 .pickerStyle(.radioGroup)
                 .accessibilityIdentifier("upColor")
+            }
+
+            Section {
+                Toggle("Hide amounts", isOn: $hideAmounts)
+                    .accessibilityIdentifier("hideAmountsSetting")
+            } header: {
+                Text("Privacy")
+            } footer: {
+                Text("Blurs money amounts and quantities. Percentages, prices and colors stay visible. Also in the toolbar and with ⇧⌘H.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

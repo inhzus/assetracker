@@ -55,6 +55,7 @@ struct AssetrackerApp: App {
 /// File and View menu items that act on the main window's state.
 struct AppCommands: Commands {
     @FocusedObject private var ui: UIState?
+    @AppStorage(SettingsKey.hideAmounts) private var hideAmounts = false
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -79,6 +80,9 @@ struct AppCommands: Commands {
             Button("Calendar") { ui?.mode = .calendar }
                 .keyboardShortcut("2")
                 .disabled(ui == nil)
+            Divider()
+            Toggle("Hide Amounts", isOn: $hideAmounts)
+                .keyboardShortcut("h", modifiers: [.command, .shift])
             Divider()
         }
     }

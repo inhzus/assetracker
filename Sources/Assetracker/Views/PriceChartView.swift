@@ -220,8 +220,12 @@ struct PriceChartView: View {
             Text(Fmt.date(p.date)).font(.caption2).foregroundStyle(.secondary)
             Text(Fmt.num(p.price, digits: digits)).font(.caption.weight(.semibold))
             ForEach(purchases) { b in
-                Text("Bought \(Fmt.num(b.quantity)) @ \(Fmt.num(b.price, digits: digits))")
-                    .font(.caption2).foregroundStyle(Fmt.color(1))
+                HStack(spacing: 3) {
+                    Text("Bought")
+                    Text(Fmt.num(b.quantity)).sensitive()
+                    Text("@ \(Fmt.num(b.price, digits: digits))")
+                }
+                .font(.caption2).foregroundStyle(Fmt.color(1))
             }
         }
         .monospacedDigit()
