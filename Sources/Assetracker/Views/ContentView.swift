@@ -115,6 +115,11 @@ final class UIState: ObservableObject {
     }
 }
 
+private struct AutoRefreshKey: Equatable {
+    let interval: RefreshInterval
+    let tradingHoursOnly: Bool
+}
+
 struct ContentView: View {
     @Environment(PortfolioStore.self) private var store
     @Environment(QuoteBook.self) private var quotes
@@ -122,6 +127,10 @@ struct ContentView: View {
     @StateObject private var ui = UIState()
     /// Details panel's share of the holdings area width.
     @AppStorage("detailsFraction") private var detailsFraction = 0.45
+    @AppStorage(SettingsKey.autoRefreshMinutes) private var autoRefresh = RefreshInterval.default
+    @AppStorage(SettingsKey.refreshTradingHoursOnly) private var tradingHoursOnly = true
+    /// Read only so the content re-renders when the gain/loss colors change (`Fmt.tint` reads the default).
+    @AppStorage(SettingsKey.upColor) private var upColor = UpColor.default
 
     /// Keeps the list at least 360pt and the details panel at least 460pt (the list gives way first).
     private func clampedDetailsWidth(_ width: Double, total: Double) -> Double {
@@ -154,6 +163,7 @@ struct ContentView: View {
     var body: some View {
         let all = HoldingRow.all(store, quotes)
         main(all)
+            .id(upColor)
             .navigationTitle("Assetracker")
             .navigationSubtitle(subtitle)
             .toolbar { toolbar }
@@ -202,6 +212,17 @@ struct ContentView: View {
             }
             // Refresh on launch and whenever the set of symbols changes (e.g. a holding was added).
             .task(id: Set(store.holdings.map(\.symbol))) { await quotes.refresh(store) }
+            // Auto refresh at the interval chosen in Settings. The quote throttle follows the interval so each
+            // tick actually fetches; QuoteBook.refresh still skips fresh symbols and overlapping loads.
+            .task(id: AutoRefreshKey(interval: autoRefresh, tradingHoursOnly: tradingHoursOnly)) {
+                quotes.minInterval = autoRefresh.quoteThrottle
+                guard let seconds = autoRefresh.seconds else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    guard !Task.isCancelled else { return }
+                    if !tradingHoursOnly || MarketHours.isTrading(.now) { await quotes.refresh(store) }
+                }
+            }
             // Fill in due DCA purchases on launch, whenever a plan is added or edited, and hourly
             // after that so a long-running app picks up new closes.
             .task(id: planKey) {
@@ -249,7 +270,9 @@ struct ContentView: View {
 
     private var refreshHelp: String {
         if let next = quotes.nextRefreshAllowed(store) {
-            return "Prices are refreshed at most every 5 minutes; next after \(next.formatted(date: .omitted, time: .shortened)) (⌘R)"
+            let minutes = Int(quotes.minInterval / 60)
+            let every = minutes == 1 ? "minute" : "\(minutes) minutes"
+            return "Prices are refreshed at most every \(every); next after \(next.formatted(date: .omitted, time: .shortened)) (⌘R)"
         }
         return "Refresh prices (⌘R)"
     }

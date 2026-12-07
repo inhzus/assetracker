@@ -95,7 +95,7 @@ public final class QuoteBook {
     private let cache: MarketCache?
     private let now: @Sendable () -> Date
     /// Minimum time between two fetches of the same symbol.
-    public let minInterval: TimeInterval
+    public var minInterval: TimeInterval
 
     public init(fetcher: @escaping Fetcher = GtimgQuoteAPI.fetch,
                 cache: MarketCache? = nil,

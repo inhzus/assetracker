@@ -44,6 +44,11 @@ struct AssetrackerApp: App {
                     .keyboardShortcut("r")
             }
         }
+
+        Settings {
+            SettingsView(portfolioURL: store.fileURL, cacheURL: MarketCache.defaultURL)
+                .environment(\.locale, Fmt.locale)
+        }
     }
 }
 
