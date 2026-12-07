@@ -36,4 +36,10 @@ import Foundation
         #expect(RefreshInterval.hour.quoteThrottle == 300)
         #expect(RefreshInterval.hour.seconds == 3600)
     }
+
+    @Test func appearanceModes() {
+        #expect(AppearanceMode.default == .system)
+        #expect(AppearanceMode.allCases.map(\.rawValue) == ["system", "light", "dark"])
+        #expect(AppearanceMode(rawValue: "sepia") == nil)
+    }
 }
