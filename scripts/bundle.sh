@@ -4,7 +4,7 @@
 #   VERSION  CFBundleShortVersionString (default below; bump it here for a release)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${VERSION:-0.2.0}"
+VERSION="${VERSION:-0.2.1}"
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/Assetracker"
