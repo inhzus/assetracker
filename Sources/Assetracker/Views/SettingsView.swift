@@ -24,6 +24,7 @@ private struct GeneralSettings: View {
     @AppStorage(SettingsKey.autoRefreshMinutes) private var autoRefresh = RefreshInterval.default
     @AppStorage(SettingsKey.refreshTradingHoursOnly) private var tradingHoursOnly = true
     @AppStorage(SettingsKey.upColor) private var upColor = UpColor.default
+    @AppStorage(SettingsKey.appearance) private var appearance = AppearanceMode.default
 
     var body: some View {
         Form {
@@ -44,6 +45,12 @@ private struct GeneralSettings: View {
             }
 
             Section("Appearance") {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("appearance")
+                .onChange(of: appearance) { _, mode in mode.apply() }
                 Picker("Gain / loss colors", selection: $upColor) {
                     ForEach(UpColor.allCases) { c in
                         HStack(spacing: 8) {

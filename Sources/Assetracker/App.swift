@@ -30,6 +30,7 @@ struct AssetrackerApp: App {
                 .environment(history)
                 .frame(minWidth: 900, minHeight: 440)
                 .environment(\.locale, Fmt.locale)
+                .onAppear { AppearanceMode.applyStored() }
         }
         .defaultSize(width: 1440, height: 720)
         .commands {

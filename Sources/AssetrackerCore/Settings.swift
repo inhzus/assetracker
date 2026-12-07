@@ -8,6 +8,8 @@ public enum SettingsKey {
     public static let refreshTradingHoursOnly = "refreshTradingHoursOnly"
     /// `UpColor.rawValue`.
     public static let upColor = "upColor"
+    /// `AppearanceMode.rawValue`.
+    public static let appearance = "appearance"
 }
 
 /// How often prices refresh on their own while the app is open.
@@ -40,6 +42,20 @@ public enum UpColor: String, CaseIterable, Identifiable, Sendable {
     public static let `default` = UpColor.red
     public var id: String { rawValue }
     public var title: String { self == .red ? "Red up, green down" : "Green up, red down" }
+}
+
+/// Light or dark appearance for the app's windows; `system` follows the macOS setting.
+public enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
+    case system, light, dark
+    public static let `default` = AppearanceMode.system
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
 }
 
 /// A-share trading sessions (Beijing time): Mon–Fri 09:15–11:30 (including the opening auction) and

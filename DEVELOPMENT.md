@@ -24,7 +24,7 @@ Sources/
     PnL.swift             #   per-holding and total P&L math
     PortfolioStore.swift  #   JSON persistence (@Observable, @MainActor); format: docs/PORTFOLIO_FORMAT.md
     Quote.swift           #   gtimg quote parsing + fetching, QuoteBook (5-min per-symbol throttle)
-    Settings.swift        #   Settings keys, auto-refresh intervals, A-share trading hours
+    Settings.swift        #   Settings keys, auto-refresh intervals, appearance modes, A-share trading hours
     SQLite.swift          #   thin wrapper over the SDK's SQLite3 module
   Assetracker/            # SwiftUI app (executable target)
     App.swift             #   @main, menu commands (⌘R)

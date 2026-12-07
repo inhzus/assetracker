@@ -83,6 +83,7 @@ Open **Assetracker ▸ Settings…** (⌘,).
   - **Auto refresh**: off, or every 1, 2, 5 (default), 10, 15, 30 or 60 minutes.
   - **Only during trading hours** (on by default): auto refresh only Monday to Friday, 9:15–11:30 and
     13:00–15:05 Beijing time. Exchange holidays aren't skipped. ⌘R works at any time.
+  - **Appearance**: System (default, follows macOS), Light or Dark.
   - **Gain / loss colors**: red up, green down (the Chinese convention, default), or green up, red down.
 - **Data**: where your portfolio file and the market data cache are, with **Show in Finder** for each.
 
