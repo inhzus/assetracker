@@ -29,6 +29,7 @@ import Foundation
     }
 
     @Test func refreshIntervals() {
+        #expect(RefreshInterval.default == .thirtyMinutes)
         #expect(RefreshInterval.off.seconds == nil)
         #expect(RefreshInterval.off.quoteThrottle == 300)
         #expect(RefreshInterval.oneMinute.quoteThrottle == 60)

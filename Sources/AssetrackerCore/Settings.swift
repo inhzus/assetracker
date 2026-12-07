@@ -17,7 +17,7 @@ public enum RefreshInterval: Int, CaseIterable, Identifiable, Sendable {
     case off = 0, oneMinute = 1, twoMinutes = 2, fiveMinutes = 5, tenMinutes = 10,
          fifteenMinutes = 15, thirtyMinutes = 30, hour = 60
 
-    public static let `default` = RefreshInterval.fiveMinutes
+    public static let `default` = RefreshInterval.thirtyMinutes
 
     public var id: Int { rawValue }
     public var title: String {

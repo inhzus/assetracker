@@ -46,7 +46,7 @@ Prices come live from Tencent's public quote service (`qt.gtimg.cn`):
 - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
 - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
 
-Prices refresh on launch, whenever holdings change, when you press ⌘R, and automatically every 5 minutes during
+Prices refresh on launch, whenever holdings change, when you press ⌘R, and automatically every 30 minutes during
 A-share trading hours (change this in Settings).
 
 ## Holdings and P&L
@@ -80,11 +80,11 @@ A-share trading hours (change this in Settings).
 Open **Assetracker ▸ Settings…** (⌘,).
 
 - **General**
-  - **Auto refresh**: off, or every 1, 2, 5 (default), 10, 15, 30 or 60 minutes.
-  - **Only during trading hours** (on by default): auto refresh only Monday to Friday, 9:15–11:30 and
-    13:00–15:05 Beijing time. Exchange holidays aren't skipped. ⌘R works at any time.
   - **Appearance**: System (default, follows macOS), Light or Dark.
   - **Gain / loss colors**: red up, green down (the Chinese convention, default), or green up, red down.
+  - **Auto refresh**: off, or every 1, 2, 5, 10, 15, 30 (default) or 60 minutes.
+  - **Only during trading hours** (on by default): auto refresh only Monday to Friday, 9:15–11:30 and
+    13:00–15:05 Beijing time. Exchange holidays aren't skipped. ⌘R works at any time.
 - **Data**: where your portfolio file and the market data cache are, with **Show in Finder** for each.
 
 ## Your data
