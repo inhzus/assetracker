@@ -105,10 +105,16 @@ enum Fmt {
     static func parse(_ s: String) -> Double? {
         Double(s.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces))
     }
-    /// Chinese market convention: red = up, green = down. nil when flat or unknown.
+    /// Gains and losses in the colors chosen in Settings (default: the Chinese convention, red = up,
+    /// green = down). nil when flat or unknown. Views showing these re-render via `.id(upColor)` in ContentView.
     static func tint(_ v: Double?) -> Color? {
         guard let v, abs(v) > 1e-9 else { return nil }
-        return v > 0 ? .red : .green
+        let up: Color = upColor == .red ? .red : .green
+        let down: Color = upColor == .red ? .green : .red
+        return v > 0 ? up : down
+    }
+    static var upColor: UpColor {
+        UserDefaults.standard.string(forKey: SettingsKey.upColor).flatMap(UpColor.init(rawValue:)) ?? .default
     }
     static func color(_ v: Double?) -> Color { tint(v) ?? .primary }
 }

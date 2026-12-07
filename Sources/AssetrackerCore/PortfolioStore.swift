@@ -6,7 +6,7 @@ import Observation
 public final class PortfolioStore {
     public private(set) var holdings: [Holding] = []
     public var lastError: String?
-    private let fileURL: URL
+    public let fileURL: URL
     /// False while the file on disk couldn't be read; saving then would overwrite it with an empty portfolio.
     private var canSave = true
 

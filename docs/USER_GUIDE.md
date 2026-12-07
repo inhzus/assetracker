@@ -46,7 +46,8 @@ Prices come live from Tencent's public quote service (`qt.gtimg.cn`):
 - A-share stocks and ETFs on the Shanghai, Shenzhen and Beijing exchanges
 - Off-exchange (场外) mutual funds, priced at their latest published unit NAV
 
-Prices refresh on launch, whenever holdings change, and when you press ⌘R.
+Prices refresh on launch, whenever holdings change, when you press ⌘R, and automatically every 5 minutes during
+A-share trading hours (change this in Settings).
 
 ## Holdings and P&L
 
@@ -64,7 +65,8 @@ Prices refresh on launch, whenever holdings change, and when you press ⌘R.
 | Action | How |
 | --- | --- |
 | Add a holding | ⌘N, or the **+** toolbar button |
-| Refresh prices | ⌘R. Prices also refresh on launch and whenever holdings change |
+| Refresh prices | ⌘R. Prices also refresh on launch, whenever holdings change, and on the auto-refresh schedule |
+| Settings | ⌘, |
 | Show / hide the details panel | ⌥⌘I, or select a holding |
 | Edit a purchase | Double-click it in the details panel, or right-click → **Edit…** |
 | Add a DCA plan | **DCA…** above a holding's purchases, or ⋯ → **Add DCA…** |
@@ -72,6 +74,17 @@ Prices refresh on launch, whenever holdings change, and when you press ⌘R.
 | Previous / next month or year (Calendar) | ⌘← / ⌘→ |
 | Sort | Click a column header |
 | Show more columns | Right-click the table header |
+
+## Settings
+
+Open **Assetracker ▸ Settings…** (⌘,).
+
+- **General**
+  - **Auto refresh**: off, or every 1, 2, 5 (default), 10, 15, 30 or 60 minutes.
+  - **Only during trading hours** (on by default): auto refresh only Monday to Friday, 9:15–11:30 and
+    13:00–15:05 Beijing time. Exchange holidays aren't skipped. ⌘R works at any time.
+  - **Gain / loss colors**: red up, green down (the Chinese convention, default), or green up, red down.
+- **Data**: where your portfolio file and the market data cache are, with **Show in Finder** for each.
 
 ## Your data
 

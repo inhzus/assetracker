@@ -24,10 +24,11 @@ Sources/
     PnL.swift             #   per-holding and total P&L math
     PortfolioStore.swift  #   JSON persistence (@Observable, @MainActor); format: docs/PORTFOLIO_FORMAT.md
     Quote.swift           #   gtimg quote parsing + fetching, QuoteBook (5-min per-symbol throttle)
+    Settings.swift        #   Settings keys, auto-refresh intervals, A-share trading hours
     SQLite.swift          #   thin wrapper over the SDK's SQLite3 module
   Assetracker/            # SwiftUI app (executable target)
     App.swift             #   @main, menu commands (⌘R)
-    Views/                #   ContentView, holdings table, P&L calendar by month / year / all years (portfolio or per holding), details panel, sheets
+    Views/                #   SettingsView (⌘,), ContentView, holdings table, P&L calendar by month / year / all years (portfolio or per holding), details panel, sheets
 Tests/
   AssetrackerCoreTests/   # Swift Testing tests for P&L, quotes, cache, history, daily P&L
 scripts/
@@ -97,7 +98,7 @@ Backend responses are cached in SQLite at `~/Library/Application Support/Assetra
 (override with `ASSETRACKER_CACHE=/path/to/file.sqlite`). It's safe to delete; it is rebuilt on demand.
 
 - `quotes`: the latest realtime quote per symbol. Each symbol is fetched at most once every 5 minutes,
-  including on ⌘R. Cached quotes are shown immediately at launch.
+  including on ⌘R (or once per auto-refresh interval when that is shorter, see Settings). Cached quotes are shown immediately at launch.
 - `daily_bars` + `bar_coverage`: daily closes and the date range already fetched per symbol. Past days are
   fetched once; today's partial bar is never stored. Fund NAVs can be published late, so a fund's coverage
   only extends to the last NAV actually received, and the tail is re-checked at most every 5 minutes.
