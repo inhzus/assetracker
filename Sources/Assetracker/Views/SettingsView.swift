@@ -28,22 +28,6 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                Picker("Auto refresh", selection: $autoRefresh) {
-                    ForEach(RefreshInterval.allCases) { Text($0.title).tag($0) }
-                }
-                .accessibilityIdentifier("autoRefresh")
-                Toggle("Only during trading hours", isOn: $tradingHoursOnly)
-                    .disabled(autoRefresh == .off)
-                    .accessibilityIdentifier("tradingHoursOnly")
-            } header: {
-                Text("Prices")
-            } footer: {
-                Text("Trading hours are Monday to Friday, 9:15–11:30 and 13:00–15:05 Beijing time. Prices also refresh on launch, when holdings change, and with ⌘R.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
             Section("Appearance") {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
@@ -63,6 +47,22 @@ private struct GeneralSettings: View {
                 }
                 .pickerStyle(.radioGroup)
                 .accessibilityIdentifier("upColor")
+            }
+
+            Section {
+                Picker("Auto refresh", selection: $autoRefresh) {
+                    ForEach(RefreshInterval.allCases) { Text($0.title).tag($0) }
+                }
+                .accessibilityIdentifier("autoRefresh")
+                Toggle("Only during trading hours", isOn: $tradingHoursOnly)
+                    .disabled(autoRefresh == .off)
+                    .accessibilityIdentifier("tradingHoursOnly")
+            } header: {
+                Text("Prices")
+            } footer: {
+                Text("Trading hours are Monday to Friday, 9:15–11:30 and 13:00–15:05 Beijing time. Prices also refresh on launch, when holdings change, and with ⌘R.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
